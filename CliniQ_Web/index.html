@@ -502,7 +502,7 @@
             goalStreakDays: parseInt(localStorage.getItem("cliniq_goal_streak_days") || "0", 10),
             userAvatar: localStorage.getItem("eunacom_pro_avatar") || "👨‍⚕️",
             darkMode: false,
-            questionSourceMode: localStorage.getItem("eunacom_v12_source_mode") || "offline",
+            questionSourceMode: "offline",
             googleUser: (() => { try { return JSON.parse(localStorage.getItem("eunacom_v12_google_user") || "null"); } catch(e) { return null; } })(),
             googleClientId: "648031817593-qrqvtgrk57o2jps53gufms578mup20t9.apps.googleusercontent.com",
             googleTrialRegistry: (() => { try { return JSON.parse(localStorage.getItem("eunacom_v12_google_trials") || "{}"); } catch(e) { return {}; } })(),
@@ -512,7 +512,9 @@
             feedbackHistory: (() => { try { return JSON.parse(localStorage.getItem("eunacom_v12_feedback_log") || "[]"); } catch(e) { return []; } })(),
             feedbackDraft: { category: "💡 Nueva función", rating: 5, message: "" },
             studyGroupCode: localStorage.getItem("cliniq_study_group_code") || "",
+            studyGroupCodes: (() => { try { const arr = JSON.parse(localStorage.getItem("cliniq_study_group_codes") || "[]"); const cur = localStorage.getItem("cliniq_study_group_code"); if (cur && !arr.includes(cur)) arr.unshift(cur); return arr; } catch(e) { return []; } })(),
             studyGroupData: null,
+            showAddGroupForm: false,
             studyGroupInputCode: "",
             studyGroupInputName: "",
             blitzState: null,
@@ -549,7 +551,7 @@
             gesStudied: JSON.parse(localStorage.getItem("eunacom_v12_ges_studied") || "{}"),
             guevaraProgress: JSON.parse(localStorage.getItem("eunacom_v12_guevara_progress") || "{}"),
             curatedProgress: JSON.parse(localStorage.getItem("eunacom_v12_curated_progress") || "{}"),
-            banksTab: "guevara",
+            banksTab: "curated",
             curatedSpecFilter: "all",
             curatedQuickFilter: "all",
             flashcardsProgress: JSON.parse(localStorage.getItem("eunacom_v12_flashcards_progress") || "{}"),
@@ -5593,6 +5595,50 @@
             });
         }
 
+        function importAnkiDeckFile(inputEl) {
+            const file = inputEl && inputEl.files && inputEl.files[0];
+            if (!file) return;
+            const deckName = file.name.replace(/\.(txt|csv|tsv)$/i, "").slice(0, 32) || "Mazo Anki";
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const raw = String(ev.target.result || "");
+                const lines = raw.split(/\r?\n/);
+                const stripHtml = s => s.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
+                let added = 0;
+                const now = Date.now();
+                for (let i = 0; i < lines.length && added < 500; i++) {
+                    const line = lines[i].trim();
+                    if (!line || line.startsWith("#")) continue;
+                    let parts = line.split("\t");
+                    if (parts.length < 2) parts = line.split(";");
+                    if (parts.length < 2) parts = line.split(",");
+                    if (parts.length < 2) continue;
+                    const front = stripHtml(parts[0].replace(/^"|"$/g, ""));
+                    const back = stripHtml(parts.slice(1).join(" ").replace(/^"|"$/g, ""));
+                    if (!front || !back) continue;
+                    if (i === 0 && /^(pregunta|anverso|front)/i.test(front) && /^(respuesta|reverso|back)/i.test(back)) continue;
+                    state.customFlashcards.unshift({
+                        id: `fc_anki_${now}_${added}`,
+                        specialty: "medicina_interna",
+                        tag: `Anki · ${deckName}`,
+                        front,
+                        back,
+                        isCustom: true
+                    });
+                    added++;
+                }
+                if (added > 0) {
+                    syncToStorageAndCloud();
+                    showNotification(`📥 ¡${added} tarjetas importadas de "${deckName}" a tu cuenta privada!`, "success");
+                    render();
+                } else {
+                    showNotification("No se detectaron tarjetas. En Anki usa Archivo → Exportar → 'Notas en texto sin formato (.txt)'.", "warning");
+                }
+                inputEl.value = "";
+            };
+            reader.readAsText(file);
+        }
+
         function saveCustomFlashcard() {
             const d = state.flashcardDraft;
             if (!d.front.trim() || !d.back.trim()) {
@@ -5611,6 +5657,16 @@
             state.showFlashcardModal = false;
             syncToStorageAndCloud();
             showNotification("¡Flashcard guardada en tu mazo SM-2! 🃏", "success");
+            render();
+        }
+
+        function startCustomTagDeck(tagName) {
+            const cards = (state.customFlashcards || []).filter(c => tagName === "all" || (c.tag || "Mi Flashcard") === tagName);
+            if (cards.length === 0) { showNotification("Este mazo no tiene tarjetas.", "warning"); return; }
+            state.flashcardQueue = shuffleArray(cards);
+            state.flashcardCurrentIdx = 0;
+            state.flashcardFlipped = false;
+            state.flashcardStudying = true;
             render();
         }
 
@@ -8040,6 +8096,43 @@ Tu trabajo es ser CRÍTICO y HONESTO para proteger al estudiante de alucinacione
             showNotification("📋 Resultado copiado para compartir en WhatsApp.", "success");
         }
 
+        function startUnifiedRandomBank(count = 20) {
+            const curatedPool = curatedMinsalBank.filter(c => !(state.excludedCases && state.excludedCases[c.id]));
+            const miPool = drGuevaraRawBank.map(r => convertGuevaraRowToCase(r));
+            const combined = shuffleArray([...curatedPool, ...miPool]).slice(0, count);
+            if (combined.length === 0) { showNotification("No hay preguntas disponibles.", "warning"); return; }
+            state.currentSessionType = "unified_offline";
+            state.activeSpecialtyFilter = "Banco Offline Aleatorio";
+            state.sessionQuestions = combined;
+            state.sessionAnswers = {};
+            state.sessionSubmitted = {};
+            state.sessionFlags = {};
+            state.sessionCurrentIdx = 0;
+            state.sessionCombo = 0;
+            state.view = "session";
+            saveActiveSessionSnapshot();
+            render();
+        }
+
+        function saveStudyGroupCodesList() {
+            const unique = [...new Set((state.studyGroupCodes || []).filter(Boolean))];
+            state.studyGroupCodes = unique;
+            localStorage.setItem("cliniq_study_group_codes", JSON.stringify(unique));
+            if (state.studyGroupCode) localStorage.setItem("cliniq_study_group_code", state.studyGroupCode);
+            else localStorage.removeItem("cliniq_study_group_code");
+            if (window.syncCliniQCloudProfile) {
+                window.syncCliniQCloudProfile({ studyGroupCode: state.studyGroupCode, studyGroupCodes: unique });
+            }
+        }
+
+        async function switchStudyGroup(code) {
+            state.studyGroupCode = code;
+            state.showAddGroupForm = false;
+            saveStudyGroupCodesList();
+            render();
+            await refreshStudyGroup();
+        }
+
         async function createStudyGroup() {
             const name = (state.studyGroupInputName || "").trim() || "Mi Grupo EUNACOM";
             const randCode = "CQ" + Math.random().toString(36).substring(2, 6).toUpperCase();
@@ -8051,8 +8144,10 @@ Tu trabajo es ser CRÍTICO y HONESTO para proteger al estudiante de alucinacione
             if (res.error) { showNotification(res.error, "error"); return; }
             state.studyGroupCode = res.group.code;
             state.studyGroupData = res.group;
-            localStorage.setItem("cliniq_study_group_code", state.studyGroupCode);
-            if (window.syncCliniQCloudProfile) window.syncCliniQCloudProfile({ studyGroupCode: state.studyGroupCode });
+            state.showAddGroupForm = false;
+            state.studyGroupInputName = "";
+            if (!state.studyGroupCodes.includes(res.group.code)) state.studyGroupCodes.unshift(res.group.code);
+            saveStudyGroupCodesList();
             showNotification(`¡Grupo "${res.group.name}" creado! Código: ${res.group.code}`, "success");
             render();
         }
@@ -8068,8 +8163,10 @@ Tu trabajo es ser CRÍTICO y HONESTO para proteger al estudiante de alucinacione
             if (res.error) { showNotification(res.error, "error"); return; }
             state.studyGroupCode = res.group.code;
             state.studyGroupData = res.group;
-            localStorage.setItem("cliniq_study_group_code", state.studyGroupCode);
-            if (window.syncCliniQCloudProfile) window.syncCliniQCloudProfile({ studyGroupCode: state.studyGroupCode });
+            state.showAddGroupForm = false;
+            state.studyGroupInputCode = "";
+            if (!state.studyGroupCodes.includes(res.group.code)) state.studyGroupCodes.unshift(res.group.code);
+            saveStudyGroupCodesList();
             showNotification(`¡Te uniste al grupo "${res.group.name}"! 🔥`, "success");
             render();
         }
@@ -8085,15 +8182,16 @@ Tu trabajo es ser CRÍTICO y HONESTO para proteger al estudiante de alucinacione
 
         async function leaveStudyGroup() {
             const oldCode = state.studyGroupCode;
-            state.studyGroupCode = "";
+            state.studyGroupCodes = (state.studyGroupCodes || []).filter(c => c !== oldCode);
+            state.studyGroupCode = state.studyGroupCodes[0] || "";
             state.studyGroupData = null;
-            localStorage.removeItem("cliniq_study_group_code");
             if (oldCode && window.cliniqLeaveGroup) {
                 await window.cliniqLeaveGroup(oldCode);
             }
-            if (window.syncCliniQCloudProfile) window.syncCliniQCloudProfile({ studyGroupCode: "" });
+            saveStudyGroupCodesList();
             showNotification("Saliste del grupo de estudio.", "info");
             render();
+            if (state.studyGroupCode) await refreshStudyGroup();
         }
 
         async function createGroupDuel() {
@@ -10291,14 +10389,9 @@ Tu trabajo es ser CRÍTICO y HONESTO para proteger al estudiante de alucinacione
                             </div>
 
                             <div class="mt-auto pt-3 border-t border-slate-100">
-                                <div class="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5 px-1">Fuente de Preguntas</div>
-                                <div class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/80">
-                                    <button onclick="setQuestionSourceMode('offline')" class="py-1.5 ${state.questionSourceMode !== 'ai' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white'} font-black text-[11px] rounded-lg transition-all flex items-center justify-center gap-1">
-                                        <span>📦</span><span>Offline</span>
-                                    </button>
-                                    <button onclick="setQuestionSourceMode('ai')" class="py-1.5 ${state.questionSourceMode === 'ai' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white'} font-black text-[11px] rounded-lg transition-all flex items-center justify-center gap-1">
-                                        <span>🤖</span><span>IA</span>
-                                    </button>
+                                <div class="px-2.5 py-2 rounded-xl bg-emerald-50/80 border border-emerald-200/70 flex items-center justify-between">
+                                    <span class="text-[10px] font-black text-emerald-800">📦 Banco Verificado</span>
+                                    <span class="text-[10px] font-black text-emerald-700">${(drGuevaraRawBank.length + curatedMinsalBank.length).toLocaleString('es-CL')}</span>
                                 </div>
                             </div>
                         `;
@@ -10390,7 +10483,21 @@ Tu trabajo es ser CRÍTICO y HONESTO para proteger al estudiante de alucinacione
                             <button onclick="goHome()" class="px-4 py-2 bg-white/20 hover:bg-white/30 text-white font-bold text-xs rounded-xl">◀ Volver</button>
                         </div>
 
-                        ${state.studyGroupCode && grp ? `
+                        ${(state.studyGroupCodes || []).length > 0 ? `
+                            <div class="bg-white p-2 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center gap-1.5">
+                                <span class="text-[10px] font-black uppercase text-slate-400 px-2">Mis Grupos:</span>
+                                ${(state.studyGroupCodes || []).map(code => `
+                                    <button onclick="switchStudyGroup('${code}')" class="px-3 py-1.5 rounded-xl text-xs font-black transition-all ${state.studyGroupCode === code && !state.showAddGroupForm ? 'bg-slate-900 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                                        👥 ${escapeHTML(code)}
+                                    </button>
+                                `).join('')}
+                                <button onclick="state.showAddGroupForm=!state.showAddGroupForm; render();" class="ml-auto px-3 py-1.5 rounded-xl text-xs font-black ${state.showAddGroupForm ? 'bg-pink-600 text-white' : 'bg-pink-50 text-pink-700 hover:bg-pink-100 border border-pink-200'}">
+                                    ${state.showAddGroupForm ? '✕ Cerrar' : '+ Crear / Unirse a otro'}
+                                </button>
+                            </div>
+                        ` : ''}
+
+                        ${state.studyGroupCode && grp && !state.showAddGroupForm ? `
                             <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm flex flex-col gap-5">
                                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                                     <div>
@@ -11288,17 +11395,24 @@ Tu trabajo es ser CRÍTICO y HONESTO para proteger al estudiante de alucinacione
 
                 html += `
                     <div class="flex flex-col gap-6 animate-fadeIn">
-                        <!-- Selector de Banco Offline -->
-                        <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-2 rounded-2xl border border-slate-200 shadow-sm">
-                            <div class="flex flex-wrap gap-2 text-xs font-black">
-                                <button onclick="state.banksTab='guevara'; render();" class="px-4 py-2.5 rounded-xl transition-all ${state.banksTab !== 'curated' ? 'bg-purple-700 text-white shadow-sm' : 'bg-purple-50 text-purple-900 hover:bg-purple-100'}">
-                                    🏛️ Banco Offline · Medicina Interna (${gStats.total.toLocaleString('es-CL')})
-                                </button>
-                                <button onclick="state.banksTab='curated'; render();" class="px-4 py-2.5 rounded-xl transition-all ${state.banksTab === 'curated' ? 'bg-emerald-700 text-white shadow-sm' : 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100'}">
-                                    🛡️ Banco Curado ASOFAMECH–MINSAL (${cStats.total} · Otras 6 Áreas)
-                                </button>
+                        <!-- Header Unificado: Banco Offline -->
+                        <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
+                            <div class="flex items-center gap-2.5">
+                                <span class="text-xl">🏛️</span>
+                                <div>
+                                    <h2 class="text-base font-black text-slate-900 leading-tight">Banco Offline (${(gStats.total + cStats.total).toLocaleString('es-CL')} preguntas)</h2>
+                                    <p class="text-[11px] text-slate-500">17 especialidades ASOFAMECH / MINSAL · 100% sin internet</p>
+                                </div>
                             </div>
-                            <button onclick="goHome()" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl">◀ Volver</button>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button onclick="startUnifiedRandomBank(20)" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black text-xs shadow-sm transition-all">
+                                    🎲 Preguntas Aleatorias (20p)
+                                </button>
+                                <button onclick="state.banksTab='curated'; render();" class="px-4 py-2 rounded-xl font-black text-xs transition-all ${state.banksTab === 'curated' ? 'bg-slate-900 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                                    🎯 Por Especialidad
+                                </button>
+                                <button onclick="goHome()" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl">◀ Volver</button>
+                            </div>
                         </div>
 
                         ${state.banksTab === 'curated' ? (() => {
@@ -11661,7 +11775,37 @@ Tu trabajo es ser CRÍTICO y HONESTO para proteger al estudiante de alucinacione
                                 ` : `
                                     <button onclick="startFlashcardDeck('due')" class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-xl shadow-sm">▶️ Estudiar Pendientes (${fcStats.due})</button>
                                 `}
+                                <label class="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-black text-xs rounded-xl shadow-sm cursor-pointer" title="Importa tu mazo de Anki (.txt) o Excel (.csv). Solo visible en tu cuenta.">
+                                    📥 Importar Anki / Excel
+                                    <input type="file" accept=".txt,.csv,.tsv" onchange="importAnkiDeckFile(this)" class="hidden" />
+                                </label>
                                 <button onclick="openCreateFlashcardModal()" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-black text-xs rounded-xl shadow-sm">➕ Crear Flashcard</button>
+                                <details class="w-full mt-2 bg-sky-50/70 border border-sky-200/80 rounded-2xl px-4 py-2.5 text-xs text-slate-700">
+                                    <summary class="font-black text-sky-900 cursor-pointer select-none">📘 Guía rápida: cómo importar tus Flashcards desde Anki o Excel (100% privado)</summary>
+                                    <div class="mt-2.5 grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] leading-relaxed">
+                                        <div class="bg-white p-3 rounded-xl border border-sky-100">
+                                            <div class="font-black text-slate-900 mb-1">1. Desde Excel / Google Sheets (.csv)</div>
+                                            <ul class="list-disc list-inside space-y-1 text-slate-600">
+                                                <li><strong>Columna A:</strong> Pregunta (Anverso)</li>
+                                                <li><strong>Columna B:</strong> Respuesta (Reverso)</li>
+                                                <li>Guarda como <strong>CSV UTF-8 (.csv)</strong> y súbelo con <strong>📥 Importar Anki / Excel</strong>.</li>
+                                            </ul>
+                                            <div class="mt-2 p-2 rounded-lg bg-slate-50 border border-slate-200 font-mono text-[10px] text-slate-700">
+                                                Pregunta;Respuesta<br/>
+                                                Meta PAS en disección aórtica;100–120 mmHg y FC &lt;60<br/>
+                                                Antídoto paracetamol;N-acetilcisteína (NAC)
+                                            </div>
+                                        </div>
+                                        <div class="bg-white p-3 rounded-xl border border-sky-100">
+                                            <div class="font-black text-slate-900 mb-1">2. Desde Anki (.txt)</div>
+                                            <ul class="list-disc list-inside space-y-1 text-slate-600">
+                                                <li>Abre tu mazo en Anki → <strong>Archivo → Exportar</strong>.</li>
+                                                <li>Elige formato <strong>"Notas en texto sin formato (.txt)"</strong>.</li>
+                                                <li>Sube el archivo aquí: se guarda <strong>solo en tu cuenta</strong> (nadie más lo ve).</li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </details>
                                 <button onclick="goHome()" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl">◀ Volver</button>
                             </div>
                         </div>
@@ -11773,9 +11917,33 @@ Tu trabajo es ser CRÍTICO y HONESTO para proteger al estudiante de alucinacione
                                 </div>
                             </div>
 
+                            ${state.flashcardDeckFilter === 'custom' && (state.customFlashcards || []).length > 0 ? (() => {
+                                const deckCounts = {};
+                                state.customFlashcards.forEach(c => {
+                                    const t = c.tag || "Mi Flashcard";
+                                    deckCounts[t] = (deckCounts[t] || 0) + 1;
+                                });
+                                const activeTag = state.flashcardCustomTagFilter || "all";
+                                return `
+                                    <div class="bg-white rounded-2xl p-3.5 border border-amber-200/80 shadow-sm flex flex-wrap items-center justify-between gap-2">
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <span class="text-[10px] font-black uppercase text-amber-700 px-1.5">📁 Mazos:</span>
+                                            <button onclick="state.flashcardCustomTagFilter='all'; render();" class="px-2.5 py-1 rounded-xl text-[11px] font-black border transition-all ${activeTag === 'all' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-amber-50'}">Todos (${state.customFlashcards.length})</button>
+                                            ${Object.entries(deckCounts).map(([t, cnt]) => `
+                                                <button onclick="state.flashcardCustomTagFilter=${JSON.stringify(t)}; render();" class="px-2.5 py-1 rounded-xl text-[11px] font-black border transition-all ${activeTag === t ? 'bg-amber-600 text-white border-amber-600' : 'bg-amber-50/60 text-amber-900 border-amber-200 hover:bg-amber-100'}">📁 ${escapeHTML(t)} (${cnt})</button>
+                                            `).join('')}
+                                        </div>
+                                        <button onclick="startCustomTagDeck(state.flashcardCustomTagFilter || 'all')" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-black text-[11px] rounded-xl shadow-sm">▶️ Estudiar mazo</button>
+                                    </div>
+                                `;
+                            })() : ''}
+
                             <!-- Lista de Tarjetas -->
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                                ${filteredCards.map(c => {
+                                ${(state.flashcardDeckFilter === 'custom' && state.flashcardCustomTagFilter && state.flashcardCustomTagFilter !== 'all'
+                                    ? filteredCards.filter(c => (c.tag || 'Mi Flashcard') === state.flashcardCustomTagFilter)
+                                    : filteredCards
+                                ).map(c => {
                                     const spec = specialtyCatalog[c.specialty] || { icon: "🩺", label: c.specialty };
                                     const p = state.flashcardsProgress[c.id];
                                     const statusBadge = !p
