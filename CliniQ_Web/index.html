@@ -27,7 +27,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteField } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         const cliniqFirebaseConfig = {
             apiKey: "AIzaSyCVEzZrwOdfD0lHxrw0KHQ4oAjHL7TjPSk",
@@ -132,6 +132,71 @@
                     return snap.exists() ? snap.data() : null;
                 } catch (e) {
                     return null;
+                }
+            };
+
+            window.cliniqBulkGrantUniversity = async (uniNameRaw, emailsArr, planId, days) => {
+                try {
+                    const uniName = String(uniNameRaw || "").trim();
+                    if (!uniName) return { error: "Ingresa el nombre de la universidad." };
+                    const cleanEmails = [...new Set((emailsArr || []).map(e => String(e || "").trim().toLowerCase()).filter(e => e.includes("@") && e.includes(".")))];
+                    if (cleanEmails.length === 0) return { error: "No se encontraron correos válidos." };
+                    const numDays = Math.max(1, parseInt(days, 10) || 365);
+                    const expiresAt = Date.now() + numDays * 24 * 60 * 60 * 1000;
+                    const planLabel = planId === "anual" ? `Convenio ${uniName} (Anual)` : planId === "trimestral" ? `Convenio ${uniName} (Trimestral)` : `Convenio ${uniName}`;
+                    const grantedBy = auth.currentUser ? (auth.currentUser.email || "admin") : "admin";
+                    const now = Date.now();
+                    for (let i = 0; i < cleanEmails.length; i += 20) {
+                        const chunk = cleanEmails.slice(i, i + 20);
+                        await Promise.all(chunk.map(email => setDoc(doc(db, "grants", email), {
+                            email,
+                            planId: planId || "anual",
+                            planLabel,
+                            university: uniName,
+                            days: numDays,
+                            expiresAt,
+                            grantedBy,
+                            updatedAt: now
+                        }, { merge: true })));
+                    }
+                    const slug = uniName.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "universidad";
+                    await setDoc(doc(db, "grants", "_universities_index"), {
+                        [slug]: {
+                            slug,
+                            name: uniName,
+                            count: cleanEmails.length,
+                            emails: cleanEmails,
+                            planId: planId || "anual",
+                            days: numDays,
+                            expiresAt,
+                            updatedAt: now
+                        }
+                    }, { merge: true });
+                    return { ok: true, count: cleanEmails.length, uniName, expiresAt };
+                } catch (err) {
+                    return { error: err.message || "Error importando cohorte en Firestore." };
+                }
+            };
+
+            window.cliniqFetchUniversitiesIndex = async () => {
+                try {
+                    const snap = await getDoc(doc(db, "grants", "_universities_index"));
+                    return snap.exists() ? snap.data() : {};
+                } catch (e) {
+                    return {};
+                }
+            };
+
+            window.cliniqLeaveGroup = async (codeRaw) => {
+                try {
+                    const u = auth.currentUser;
+                    const code = String(codeRaw || "").trim().toUpperCase();
+                    if (!u || !code) return;
+                    await updateDoc(doc(db, "studyGroups", code), {
+                        [`members.${u.uid}`]: deleteField()
+                    });
+                } catch (e) {
+                    console.warn("Leave group Firestore error:", e);
                 }
             };
 
@@ -460,7 +525,10 @@
             showGoogleAuthModal: false,
             showPricingModal: false,
             showAdminGrantModal: false,
+            adminGrantTab: "single",
             adminGrantDraft: { email: "", days: 30, planId: "trimestral" },
+            adminUniDraft: { name: "", days: 365, planId: "anual", rawEmails: "", importing: false },
+            adminUniversities: {},
             showApiKeyModal: false,
             showFeedbackModal: false,
             targetExamDate: localStorage.getItem("eunacom_v12_exam_date") || "",
@@ -8015,10 +8083,14 @@ Tu trabajo es ser CRÍTICO y HONESTO para proteger al estudiante de alucinacione
             }
         }
 
-        function leaveStudyGroup() {
+        async function leaveStudyGroup() {
+            const oldCode = state.studyGroupCode;
             state.studyGroupCode = "";
             state.studyGroupData = null;
             localStorage.removeItem("cliniq_study_group_code");
+            if (oldCode && window.cliniqLeaveGroup) {
+                await window.cliniqLeaveGroup(oldCode);
+            }
             if (window.syncCliniQCloudProfile) window.syncCliniQCloudProfile({ studyGroupCode: "" });
             showNotification("Saliste del grupo de estudio.", "info");
             render();
@@ -8254,6 +8326,52 @@ Tu trabajo es ser CRÍTICO y HONESTO para proteger al estudiante de alucinacione
                 daysLeft,
                 expiresDateStr: new Date(sub.expiresAt).toLocaleDateString("es-CL")
             };
+        }
+
+        async function loadAdminUniversities() {
+            if (!isVipAdminUser() || !window.cliniqFetchUniversitiesIndex) return;
+            const data = await window.cliniqFetchUniversitiesIndex();
+            state.adminUniversities = data || {};
+            render();
+        }
+
+        function handleAdminCsvUpload(inputEl) {
+            const file = inputEl && inputEl.files && inputEl.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const text = String(ev.target.result || "");
+                const matches = text.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [];
+                const unique = [...new Set(matches.map(e => e.toLowerCase()))];
+                state.adminUniDraft.rawEmails = unique.join("\n");
+                showNotification(`📄 ${unique.length} correos detectados desde ${file.name}`, "info");
+                render();
+            };
+            reader.readAsText(file);
+        }
+
+        async function submitAdminUniversityImport() {
+            if (!isVipAdminUser()) return;
+            const name = (state.adminUniDraft.name || "").trim();
+            const raw = state.adminUniDraft.rawEmails || "";
+            const matches = raw.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [];
+            const unique = [...new Set(matches.map(e => e.toLowerCase()))];
+            if (!name) { showNotification("Escribe el nombre de la Universidad.", "warning"); return; }
+            if (unique.length === 0) { showNotification("Pega o sube al menos 1 correo válido.", "warning"); return; }
+            if (!window.cliniqBulkGrantUniversity) { showNotification("Firebase no conectado.", "warning"); return; }
+            state.adminUniDraft.importing = true;
+            render();
+            const res = await window.cliniqBulkGrantUniversity(name, unique, state.adminUniDraft.planId || "anual", state.adminUniDraft.days || 365);
+            state.adminUniDraft.importing = false;
+            if (res && res.ok) {
+                state.adminUniDraft.name = "";
+                state.adminUniDraft.rawEmails = "";
+                showNotification(`🏛️ ¡${res.count} alumnos de ${res.uniName} activados por ${state.adminUniDraft.days || 365} días!`, "success");
+                await loadAdminUniversities();
+            } else {
+                showNotification(res?.error || "Error al importar lista.", "warning");
+                render();
+            }
         }
 
         async function submitAdminGrant() {
@@ -9877,48 +9995,112 @@ Tu trabajo es ser CRÍTICO y HONESTO para proteger al estudiante de alucinacione
                     </div>
                 ` : ''}
 
-                <!-- Modal Admin: Regalar Días / Activar Suscripción -->
+                <!-- Modal Admin: Regalar Días / Activar Suscripción / Importar Universidades -->
                 ${state.showAdminGrantModal && isVipAdminUser() ? `
-                    <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 flex flex-col gap-4">
+                    <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+                        <div class="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 flex flex-col gap-4 my-auto max-h-[90vh] overflow-y-auto">
                             <div class="flex justify-between items-center">
                                 <div class="flex items-center gap-2">
                                     <span class="text-xl">🎁</span>
                                     <div>
-                                        <h3 class="text-base font-black text-slate-900">Regalar Días / Activar Pro</h3>
-                                        <p class="text-[11px] text-slate-500">Solo Admin · Se activa en la nube al instante</p>
+                                        <h3 class="text-base font-black text-slate-900">Panel Admin: Accesos y Universidades</h3>
+                                        <p class="text-[11px] text-slate-500">Solo Admin · Activación instantánea en Firebase</p>
                                     </div>
                                 </div>
                                 <button onclick="state.showAdminGrantModal=false; render();" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
                             </div>
-                            <div class="flex flex-col gap-3">
-                                <div>
-                                    <label class="text-[11px] font-black text-slate-600 uppercase">Correo Google del usuario</label>
-                                    <input type="email" value="${escapeHTML(state.adminGrantDraft.email || '')}" oninput="state.adminGrantDraft.email=this.value;" placeholder="amigo@gmail.com" class="mt-1 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:border-emerald-500" />
-                                </div>
-                                <div class="grid grid-cols-2 gap-2.5">
+
+                            <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl">
+                                <button onclick="state.adminGrantTab='single'; render();" class="py-2 rounded-lg text-xs font-black transition-all ${state.adminGrantTab !== 'university' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}">🎁 1 Usuario</button>
+                                <button onclick="state.adminGrantTab='university'; render(); loadAdminUniversities();" class="py-2 rounded-lg text-xs font-black transition-all ${state.adminGrantTab === 'university' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}">🏛️ Universidades (Excel/CSV)</button>
+                            </div>
+
+                            ${state.adminGrantTab !== 'university' ? `
+                                <div class="flex flex-col gap-3">
                                     <div>
-                                        <label class="text-[11px] font-black text-slate-600 uppercase">Tipo de acceso</label>
-                                        <select onchange="state.adminGrantDraft.planId=this.value;" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-white">
-                                            <option value="regalo" ${state.adminGrantDraft.planId === 'regalo' ? 'selected' : ''}>🎁 Regalo (App)</option>
-                                            <option value="mensual" ${state.adminGrantDraft.planId === 'mensual' ? 'selected' : ''}>Mensual (App)</option>
-                                            <option value="trimestral" ${state.adminGrantDraft.planId === 'trimestral' ? 'selected' : ''}>⭐ Trimestral (+Drive)</option>
-                                            <option value="anual" ${state.adminGrantDraft.planId === 'anual' ? 'selected' : ''}>👑 Anual (+Drive)</option>
-                                        </select>
+                                        <label class="text-[11px] font-black text-slate-600 uppercase">Correo Google del usuario</label>
+                                        <input type="email" value="${escapeHTML(state.adminGrantDraft.email || '')}" oninput="state.adminGrantDraft.email=this.value;" placeholder="amigo@gmail.com" class="mt-1 w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:border-emerald-500" />
+                                    </div>
+                                    <div class="grid grid-cols-2 gap-2.5">
+                                        <div>
+                                            <label class="text-[11px] font-black text-slate-600 uppercase">Tipo de acceso</label>
+                                            <select onchange="state.adminGrantDraft.planId=this.value;" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-white">
+                                                <option value="regalo" ${state.adminGrantDraft.planId === 'regalo' ? 'selected' : ''}>🎁 Regalo (App)</option>
+                                                <option value="mensual" ${state.adminGrantDraft.planId === 'mensual' ? 'selected' : ''}>Mensual (App)</option>
+                                                <option value="trimestral" ${state.adminGrantDraft.planId === 'trimestral' ? 'selected' : ''}>⭐ Trimestral (+Drive)</option>
+                                                <option value="anual" ${state.adminGrantDraft.planId === 'anual' ? 'selected' : ''}>👑 Anual (+Drive)</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="text-[11px] font-black text-slate-600 uppercase">Días a otorgar</label>
+                                            <input type="number" min="1" max="3650" value="${state.adminGrantDraft.days || 30}" oninput="state.adminGrantDraft.days=this.value;" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-black" />
+                                        </div>
+                                    </div>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        ${[7, 15, 30, 90, 365].map(d => `<button onclick="state.adminGrantDraft.days=${d}; render();" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-100 text-slate-700 font-bold text-[11px]">${d}d</button>`).join('')}
+                                    </div>
+                                </div>
+                                <div class="flex justify-end gap-2 pt-2">
+                                    <button onclick="state.showAdminGrantModal=false; render();" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl">Cancelar</button>
+                                    <button onclick="submitAdminGrant()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs rounded-xl shadow-md">Activar Acceso ✅</button>
+                                </div>
+                            ` : `
+                                <div class="flex flex-col gap-3">
+                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                        <div class="sm:col-span-2">
+                                            <label class="text-[11px] font-black text-slate-600 uppercase">Universidad / Facultad</label>
+                                            <input type="text" value="${escapeHTML(state.adminUniDraft.name || '')}" oninput="state.adminUniDraft.name=this.value;" placeholder="Ej: Universidad San Sebastián 2026" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold focus:outline-none focus:border-sky-500" />
+                                        </div>
+                                        <div>
+                                            <label class="text-[11px] font-black text-slate-600 uppercase">Duración (días)</label>
+                                            <input type="number" min="1" max="3650" value="${state.adminUniDraft.days || 365}" oninput="state.adminUniDraft.days=this.value;" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-black" />
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                                        <label class="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[11px] font-black cursor-pointer">
+                                            📂 Subir Excel (.csv / .txt)
+                                            <input type="file" accept=".csv,.txt" onchange="handleAdminCsvUpload(this)" class="hidden" />
+                                        </label>
+                                        <div class="flex gap-1.5">
+                                            <button onclick="state.adminUniDraft.days=180; render();" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-sky-100 text-[10px] font-bold text-slate-700">1 Semestre (180d)</button>
+                                            <button onclick="state.adminUniDraft.days=365; render();" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-sky-100 text-[10px] font-bold text-slate-700">1 Año (365d)</button>
+                                        </div>
                                     </div>
                                     <div>
-                                        <label class="text-[11px] font-black text-slate-600 uppercase">Días a otorgar</label>
-                                        <input type="number" min="1" max="3650" value="${state.adminGrantDraft.days || 30}" oninput="state.adminGrantDraft.days=this.value;" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-black" />
+                                        <label class="text-[11px] font-black text-slate-600 uppercase">O pega directo la columna de correos desde Excel</label>
+                                        <textarea rows="4" oninput="state.adminUniDraft.rawEmails=this.value;" placeholder="alumno1@universidad.cl&#10;alumno2@universidad.cl&#10;alumno3@gmail.com" class="mt-1 w-full p-3 rounded-xl border border-slate-200 text-xs font-mono focus:outline-none focus:border-sky-500">${escapeHTML(state.adminUniDraft.rawEmails || '')}</textarea>
+                                    </div>
+                                    <button onclick="submitAdminUniversityImport()" ${state.adminUniDraft.importing ? 'disabled' : ''} class="w-full py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-black text-xs rounded-xl shadow-md">
+                                        ${state.adminUniDraft.importing ? '⏳ Activando alumnos en Firebase...' : '🏛️ Importar y Activar Cohorte ✅'}
+                                    </button>
+
+                                    <div class="pt-3 border-t border-slate-100">
+                                        <div class="flex items-center justify-between mb-2">
+                                            <span class="text-[11px] font-black uppercase text-slate-700">Universidades Registradas</span>
+                                            <button onclick="loadAdminUniversities()" class="text-[10px] font-bold text-sky-600 hover:underline">↻ Actualizar</button>
+                                        </div>
+                                        ${(() => {
+                                            const unis = Object.values(state.adminUniversities || {}).filter(u => u && u.name).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+                                            if (unis.length === 0) return `<p class="text-[11px] text-slate-400 italic">Aún no has importado ninguna universidad.</p>`;
+                                            return `<div class="flex flex-col gap-2 max-h-44 overflow-y-auto pr-1">${unis.map(u => {
+                                                const expStr = u.expiresAt ? new Date(u.expiresAt).toLocaleDateString('es-CL') : '-';
+                                                const active = u.expiresAt && u.expiresAt > Date.now();
+                                                return `
+                                                    <div class="p-3 rounded-2xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
+                                                        <div class="min-w-0">
+                                                            <div class="text-xs font-black text-slate-900 truncate">🏛️ ${escapeHTML(u.name)}</div>
+                                                            <div class="text-[10px] text-slate-500 mt-0.5">
+                                                                <strong>${u.count || 0} alumnos</strong> · Vence: ${expStr} · <span class="${active ? 'text-emerald-600 font-bold' : 'text-rose-600 font-bold'}">${active ? 'Activa' : 'Vencida'}</span>
+                                                            </div>
+                                                        </div>
+                                                        <button onclick="state.adminUniDraft.name=${JSON.stringify(u.name)}; state.adminUniDraft.rawEmails=${JSON.stringify((u.emails || []).join('\\n'))}; state.adminUniDraft.days=${u.days || 365}; render();" class="shrink-0 px-2.5 py-1.5 rounded-xl bg-white hover:bg-sky-50 border border-slate-200 text-[10px] font-black text-sky-700">Renovar / Editar</button>
+                                                    </div>
+                                                `;
+                                            }).join('')}</div>`;
+                                        })()}
                                     </div>
                                 </div>
-                                <div class="flex flex-wrap gap-1.5">
-                                    ${[7, 15, 30, 90, 365].map(d => `<button onclick="state.adminGrantDraft.days=${d}; render();" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-100 text-slate-700 font-bold text-[11px]">${d}d</button>`).join('')}
-                                </div>
-                            </div>
-                            <div class="flex justify-end gap-2 pt-2">
-                                <button onclick="state.showAdminGrantModal=false; render();" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl">Cancelar</button>
-                                <button onclick="submitAdminGrant()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs rounded-xl shadow-md">Activar Acceso ✅</button>
-                            </div>
+                            `}
                         </div>
                     </div>
                 ` : ''}
@@ -10715,9 +10897,9 @@ Tu trabajo es ser CRÍTICO y HONESTO para proteger al estudiante de alucinacione
                                             <span class="text-[11px] font-bold text-emerald-300">${gStats.answered}/${gStats.total.toLocaleString('es-CL')} respondidas ${gStats.answered > 0 ? `(${gStats.accuracy}% acierto)` : ''}</span>
                                             <span class="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-400/30">⚠️ ${gStats.flaggedCount} con alerta de revisión MINSAL</span>
                                         </div>
-                                        <h3 class="text-xl font-black tracking-tight">Banco Offline — Medicina Interna (${gStats.total.toLocaleString('es-CL')} preguntas)</h3>
+                                        <h3 class="text-xl font-black tracking-tight">Banco Offline (${(drGuevaraRawBank.length + curatedMinsalBank.length).toLocaleString('es-CL')} preguntas)</h3>
                                         <p class="text-xs text-slate-300 leading-relaxed">
-                                            10 capítulos completos con claves oficiales (Cardio, Respi, Gastro, Nefro, Neuro, Endocrino, Reuma, Infecto, Hemato y 6 Mix de 70p). Práctica instantánea sin gastar cuota API + auditoría MINSAL con IA en 1 clic.
+                                            17 especialidades oficiales ASOFAMECH / MINSAL + Medicina Interna completa. Práctica instantánea 100% offline sin gastar cuota API + auditoría MINSAL con IA en 1 clic.
                                         </p>
                                     </div>
                                     <div class="flex flex-wrap gap-2 w-full lg:w-auto">
