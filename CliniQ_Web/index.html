@@ -5031,6 +5031,14 @@
             {"id": "cur_t37_nefro_20", "specialty": "nefrologia_urologia", "subtopic": "Trauma renal y uretral (clasificación y conducta ante uretrorragia)", "difficulty": "media", "question": "Un hombre de 31 años ingresa al servicio de urgencia tras sufrir un accidente de tránsito de alta energía con fractura inestable de pelvis. Está hemodinámicamente estable tras reanimación inicial, pero presenta sangre fresca saliendo por el meato uretral (uretrorragia), hematoma perineal en «alas de mariposa» y globo vesical palpable. ¿Cuál es la conducta inmediata más correcta respecto a la vía urinaria?", "options": {"A": "Realizar una cistoscopía rígida en el box de reanimación", "B": "Instalar inmediatamente una sonda Foley 18 Fr para monitorizar diuresis horaria", "C": "Evitar el sondaje vesical transuretral y realizar una uretrografía retrógrada", "D": "Solicitar solo un sedimento de orina por micción espontánea", "E": "Realizar una ecografía vesical y diferir el drenaje urinario por 12 horas"}, "correctAnswer": "C", "justification": "La presencia de uretrorragia, hematoma perineal y fractura pélvica sugiere fuertemente lesión de uretra posterior. El paso a ciegas de una sonda Foley transuretral está contraindicado porque puede transformar una ruptura parcial en completa o crear una falsa vía; se debe realizar una uretrografía retrógrada y, de confirmarse lesión, derivar la orina mediante cistostomía suprapúbica."}
             // __CURATED_BANK_APPEND__
         ];
+        // Normalizar options a formato [{id, text}] en todo curatedMinsalBank
+        curatedMinsalBank.forEach(c => {
+            if (c && c.options && !Array.isArray(c.options) && typeof c.options === "object") {
+                c.options = ["A", "B", "C", "D", "E"]
+                    .filter(k => c.options[k] !== undefined)
+                    .map(k => ({ id: k, text: String(c.options[k]) }));
+            }
+        });
 
         const medicalRanks = [
             { minLevel: 1, maxLevel: 5, name: "Estudiante de Medicina" },
@@ -5585,6 +5593,9 @@
         }
 
         function startGuevaraPractice(chapterName = "all", count = 15, mode = "unanswered_first") {
+            if (!drGuevaraRawBank || drGuevaraRawBank.length === 0) {
+                return startCuratedPractice("all", count, mode);
+            }
             let pool = chapterName === "all"
                 ? drGuevaraRawBank.filter(isGuevaraRowEligibleForRandom)
                 : drGuevaraRawBank.filter(r => r[2] === chapterName && !guevaraBrokenVisualIdSet.has(r[0]) && !(state.excludedCases && state.excludedCases[r[0]]));
@@ -5625,6 +5636,9 @@
         }
 
         function startGuevaraPrueba(chapterName, pruebaNum, asSimulacro = false) {
+            if (!drGuevaraRawBank || drGuevaraRawBank.length === 0) {
+                return startCuratedPractice("all", 20, asSimulacro ? "simulacro" : "unanswered_first");
+            }
             const pNum = parseInt(pruebaNum, 10);
             const rows = drGuevaraRawBank
                 .filter(r => r[2] === chapterName && r[3] === pNum)
@@ -6060,10 +6074,16 @@
         ];
 
         function hydrateCuratedCase(c) {
+            const normOptions = Array.isArray(c.options)
+                ? c.options
+                : (c.options && typeof c.options === "object"
+                    ? ["A", "B", "C", "D", "E"].filter(k => c.options[k] !== undefined).map(k => ({ id: k, text: String(c.options[k]) }))
+                    : []);
+            const base = { ...c, options: normOptions };
             const ov = state.userErrataOverrides && state.userErrataOverrides[c.id];
-            if (!ov) return { ...c };
+            if (!ov) return base;
             return {
-                ...c,
+                ...base,
                 originalBookAnswer: c.correctAnswer,
                 correctAnswer: ov.correctAnswer || c.correctAnswer,
                 hasUserOverride: true,
