@@ -1,7 +1,7 @@
 {
   "name": "CliniQ · Preparación EUNACOM Chile",
   "short_name": "CliniQ",
-  "description": "Suite clínica de preparación EUNACOM–MINSAL con 5.387 casos offline, simulacros de 180 preguntas y Modo IA.",
+  "description": "Suite clínica de preparación EUNACOM–MINSAL con 3.165+ casos originales offline, simulacros de 180 preguntas y Simulador ECOE.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
