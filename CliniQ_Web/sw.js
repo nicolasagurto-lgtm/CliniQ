@@ -1,4 +1,4 @@
-const CACHE_NAME = "cliniq-pwa-v2";
+const CACHE_NAME = "cliniq-pwa-v3";
 const CORE_ASSETS = ["./", "./index.html", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
