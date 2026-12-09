@@ -1,0 +1,1237 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Diagnóstico en 1 Minuto — CliniQ</title>
+    <link rel="icon" type="image/svg+xml" href="../icon.svg" />
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --card: #ffffff;
+        --text: #0f172a;
+        --muted: #64748b;
+        --border: #e2e8f0;
+        --primary: #0284c7;
+        --primary-light: #e0f2fe;
+        --primary-dark: #0369a1;
+        --success: #16a34a;
+        --success-bg: #dcfce7;
+        --danger: #dc2626;
+        --danger-bg: #fee2e2;
+        --warning: #d97706;
+        --warning-bg: #fef3c7;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .topbar {
+        background: #ffffff;
+        border-bottom: 1px solid var(--border);
+        padding: 10px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        position: sticky;
+        top: 0;
+        z-index: 100;
+      }
+
+      .topbar-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        text-decoration: none;
+      }
+
+      .topbar-logo {
+        height: 30px;
+        width: auto;
+        object-fit: contain;
+      }
+
+      .topbar-badge {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--primary-dark);
+        background: var(--primary-light);
+        padding: 4px 10px;
+        border-radius: 999px;
+      }
+
+      .back-btn {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--text);
+        background: #f1f5f9;
+        padding: 6px 12px;
+        border-radius: 10px;
+        text-decoration: none;
+        border: 1px solid var(--border);
+        transition: background 0.15s;
+      }
+
+      .back-btn:hover {
+        background: #e2e8f0;
+      }
+
+      .container {
+        max-width: 820px;
+        margin: 24px auto 48px;
+        padding: 0 16px;
+      }
+
+      .hud {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+        margin-bottom: 20px;
+      }
+
+      .hud-card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 12px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      }
+
+      .hud-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+
+      .hud-value {
+        font-size: 20px;
+        font-weight: 800;
+        color: var(--text);
+      }
+
+      .hud-value.timer {
+        color: var(--primary);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .hud-value.timer.urgent {
+        color: var(--danger);
+        animation: pulse 1s infinite;
+      }
+
+      @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.55; }
+      }
+
+      .case-card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 24px;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+      }
+
+      .case-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 14px;
+        flex-wrap: wrap;
+      }
+
+      .case-tag {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--primary-dark);
+        background: var(--primary-light);
+        padding: 4px 10px;
+        border-radius: 8px;
+      }
+
+      .motivo-box {
+        background: #f0f9ff;
+        border: 1.5px dashed #38bdf8;
+        border-radius: 14px;
+        padding: 16px 20px;
+        margin-bottom: 20px;
+        text-align: center;
+      }
+
+      .motivo-label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--primary-dark);
+        margin-bottom: 4px;
+      }
+
+      .motivo-text {
+        font-size: 17px;
+        font-weight: 600;
+        color: var(--text);
+        font-style: italic;
+        margin: 0;
+      }
+
+      .clues-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin: 0 0 12px;
+      }
+
+      .clues-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-bottom: 24px;
+      }
+
+      .clue-item {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+        transition: all 0.15s ease;
+        background: #ffffff;
+      }
+
+      .clue-item.locked {
+        background: #f8fafc;
+        opacity: 0.65;
+      }
+
+      .clue-item.unlocked {
+        border-color: #7dd3fc;
+        box-shadow: 0 2px 6px rgba(2, 132, 199, 0.08);
+      }
+
+      .clue-item.revealed {
+        border-color: #bae6fd;
+        background: #f8fafc;
+      }
+
+      .clue-btn {
+        width: 100%;
+        background: transparent;
+        border: none;
+        padding: 13px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        cursor: pointer;
+        text-align: left;
+        font-family: inherit;
+      }
+
+      .clue-btn:disabled {
+        cursor: not-allowed;
+      }
+
+      .clue-btn-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .clue-num {
+        font-size: 12px;
+        font-weight: 800;
+        padding: 4px 9px;
+        border-radius: 8px;
+        background: var(--primary);
+        color: #ffffff;
+        white-space: nowrap;
+      }
+
+      .clue-item.locked .clue-num {
+        background: #94a3b8;
+      }
+
+      .clue-type {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--text);
+      }
+
+      .clue-status {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--primary);
+        white-space: nowrap;
+      }
+
+      .clue-item.locked .clue-status {
+        color: var(--muted);
+      }
+
+      .clue-item.revealed .clue-status {
+        color: var(--success);
+      }
+
+      .clue-body {
+        padding: 0 16px 14px 16px;
+        font-size: 14.5px;
+        color: #1e293b;
+        border-top: 1px solid #e2e8f0;
+        padding-top: 12px;
+        background: #ffffff;
+      }
+
+      .options-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin: 0 0 12px;
+      }
+
+      .options-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      @media (max-width: 600px) {
+        .hud {
+          grid-template-columns: 1fr;
+        }
+        .options-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .option-btn {
+        background: #ffffff;
+        border: 1.5px solid var(--border);
+        border-radius: 12px;
+        padding: 13px 16px;
+        font-size: 14.5px;
+        font-weight: 600;
+        color: var(--text);
+        cursor: pointer;
+        text-align: left;
+        transition: all 0.15s ease;
+        font-family: inherit;
+      }
+
+      .option-btn:hover:not(:disabled) {
+        border-color: var(--primary);
+        background: #f0f9ff;
+      }
+
+      .option-btn:disabled {
+        cursor: default;
+      }
+
+      .option-btn.correct {
+        border-color: var(--success);
+        background: var(--success-bg);
+        color: #14532d;
+      }
+
+      .option-btn.wrong {
+        border-color: var(--danger);
+        background: var(--danger-bg);
+        color: #7f1d1d;
+      }
+
+      .feedback-box {
+        margin-top: 20px;
+        padding: 16px 18px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        display: none;
+      }
+
+      .feedback-box.show {
+        display: block;
+      }
+
+      .feedback-box.success {
+        background: var(--success-bg);
+        border-color: #86efac;
+        color: #14532d;
+      }
+
+      .feedback-box.error {
+        background: var(--danger-bg);
+        border-color: #fca5a5;
+        color: #7f1d1d;
+      }
+
+      .feedback-box.timeout {
+        background: var(--warning-bg);
+        border-color: #fcd34d;
+        color: #78350f;
+      }
+
+      .feedback-title {
+        font-size: 16px;
+        font-weight: 800;
+        margin: 0 0 6px;
+      }
+
+      .feedback-text {
+        font-size: 14px;
+        margin: 0 0 14px;
+      }
+
+      .next-btn {
+        background: var(--primary);
+        color: #ffffff;
+        border: none;
+        border-radius: 10px;
+        padding: 10px 18px;
+        font-size: 14px;
+        font-weight: 700;
+        cursor: pointer;
+        font-family: inherit;
+      }
+
+      .next-btn:hover {
+        background: var(--primary-dark);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="topbar">
+      <a href="../" class="topbar-left" title="Volver al Dashboard CliniQ">
+        <img src="../logo-web.png" alt="CliniQ" class="topbar-logo" />
+        <span class="topbar-badge">⏱️ Diagnóstico en 1 minuto</span>
+      </a>
+      <a href="../" class="back-btn">← Volver al Dashboard</a>
+    </div>
+
+    <div class="container">
+      <div class="hud">
+        <div class="hud-card">
+          <span class="hud-label">Tiempo</span>
+          <span class="hud-value timer" id="timerDisplay">01:00</span>
+        </div>
+        <div class="hud-card">
+          <span class="hud-label">Puntaje</span>
+          <span class="hud-value" id="scoreDisplay">0</span>
+        </div>
+        <div class="hud-card">
+          <span class="hud-label">Caso</span>
+          <span class="hud-value" id="caseCounter">1 / 12</span>
+        </div>
+      </div>
+
+      <div class="case-card">
+        <div class="case-header">
+          <span class="case-tag" id="specialtyTag">Especialidad</span>
+          <span style="font-size:12px;color:var(--muted);font-weight:600;" id="pointsHint">Menos pistas = más puntos (máx. 5 pts)</span>
+        </div>
+
+        <div class="motivo-box">
+          <div class="motivo-label">Motivo de consulta</div>
+          <p class="motivo-text" id="motivoText"></p>
+        </div>
+
+        <p class="clues-title">Pistas progresivas (desbloquea en orden)</p>
+        <div class="clues-list" id="cluesList"></div>
+
+        <p class="options-title">¿Cuál es tu diagnóstico?</p>
+        <div class="options-grid" id="optionsGrid"></div>
+
+        <div class="feedback-box" id="feedbackBox">
+          <p class="feedback-title" id="feedbackTitle"></p>
+          <p class="feedback-text" id="feedbackText"></p>
+          <button class="next-btn" id="nextBtn">Siguiente caso →</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const CLUE_LABELS = [
+        "Antecedentes relevantes",
+        "Síntomas y signos relevantes",
+        "Hallazgos al examen físico",
+        "Hallazgos de laboratorio",
+        "Hallazgos en imágenes y otros exámenes"
+      ];
+
+      const CASES = [
+        {
+          specialty: "Medicina Respiratoria",
+          motivo: "Mujer de 28 años consulta por tos con expectoración de 6 semanas de evolución.",
+          clues: [
+            "Trabajadora de hogar de ancianos, vacunación BCG al nacer, sin patologías previas, no fumadora, niega consumo de alcohol o drogas.",
+            "Tos productiva de 6 semanas, inicialmente seca luego con expectoración mucopurulenta, ocasionalmente hemoptoica. Sudoración nocturna profusa, baja de peso 4 kg, fiebre vespertina 38°C.",
+            "T° 37.8°C, FC 92 lpm, PA 110/70 mmHg, IMC 18.5 kg/m². Crepitaciones en campo superior derecho, matidez apical derecha.",
+            "VHS 68 mm/h, PCR 45 mg/L, hemoglobina 11.2 g/dL, leucocitos 8.500/mm³, baciloscopía de esputo (+++) BAAR.",
+            "Rx tórax con infiltrado cavitado en lóbulo superior derecho, adenopatías hiliares ipsilaterales, tractos fibróticos apicales bilaterales."
+          ],
+          options: [
+            "Tuberculosis pulmonar",
+            "Neumonía adquirida en la comunidad",
+            "Cáncer pulmonar",
+            "Bronquiectasias infectadas"
+          ],
+          correct: 0,
+          explanation: "Tos >15 días (sintomático respiratorio), baja de peso, sudoración nocturna, compromiso apical derecho y baciloscopía (+) confirman Tuberculosis pulmonar."
+        },
+        {
+          specialty: "Cardiología",
+          motivo: "Hombre de 58 años consulta por dolor torácico opresivo de 45 minutos de evolución.",
+          clues: [
+            "Hipertenso en tratamiento irregular, dislipidémico, fumador de 20 paquetes-año, padre falleció de infarto a los 52 años.",
+            "Dolor retroesternal intenso, opresivo, irradiado a mandíbula y brazo izquierdo, acompañado de diaforesis fría y náuseas.",
+            "PA 150/95 mmHg, FC 104 lpm, FR 22 rpm, SatO2 95% ambiental. Sudoroso, ansioso, sin crepitaciones pulmonares ni soplos.",
+            "Troponina I ultrasensible elevada (180 ng/L), CK-MB elevada, glicemia 148 mg/dL, creatinina 1.0 mg/dL.",
+            "ECG de 12 derivaciones muestra supradesnivel del segmento ST de 3 mm en derivaciones V1 a V4."
+          ],
+          options: [
+            "Infarto agudo al miocardio con supradesnivel del ST",
+            "Disección aórtica aguda",
+            "Pericarditis aguda",
+            "Tromboembolismo pulmonar"
+          ],
+          correct: 0,
+          explanation: "Dolor anginoso típico con factores de riesgo cardiovascular, troponinas positivas y SDST en V1-V4 es diagnóstico de IAM con SDST de pared anterior."
+        },
+        {
+          specialty: "Enfermedades Infecciosas",
+          motivo: "Joven de 20 años es traído a urgencias por cefalea intensa y fiebre de 12 horas de evolución.",
+          clues: [
+            "Estudiante universitario, vive en residencia estudiantil, sin antecedentes mórbidos, esquema de vacunación incompleto.",
+            "Cefalea holocraneana progresiva, fotofobia, vómitos explosivos y compromiso progresivo del estado general.",
+            "T° 39.2°C, FC 118 lpm, PA 100/65 mmHg. Rigidez de nuca marcada, signos de Kernig y Brudzinski positivos, petequias en extremidades.",
+            "LCR turbio, leucocitos 2.400/mm³ (90% PMN), glucosa 18 mg/dL (glicemia 110 mg/dL), proteínas 210 mg/dL.",
+            "TC de cerebro sin contraste normal (sin efecto de masa); tinción de Gram de LCR muestra diplococos Gram negativos intracelulares."
+          ],
+          options: [
+            "Meningitis bacteriana aguda",
+            "Hemorragia subaracnoidea",
+            "Meningitis viral",
+            "Encefalitis herpética"
+          ],
+          correct: 0,
+          explanation: "Síndrome meníngeo febril, petequias y LCR con pleocitosis PMN, hipoglucorraquia e hiperproteinorraquia confirman Meningitis bacteriana aguda (Neisseria meningitidis)."
+        },
+        {
+          specialty: "Cirugía General",
+          motivo: "Hombre de 24 años consulta por dolor abdominal de 18 horas de evolución.",
+          clues: [
+            "Sin antecedentes médicos ni quirúrgicos de importancia, sin alergias, niega traumatismos.",
+            "Dolor inició en epigastrio/periumbilical, luego migró a fosa ilíaca derecha, asociado a anorexia y un episodio de vómito.",
+            "T° 37.9°C, FC 96 lpm. Abdomen blando, depresible, con sensibilidad y resistencia muscular en fosa ilíaca derecha, signo de Blumberg (+).",
+            "Leucocitos 14.800/mm³ con desviación a izquierda, PCR 62 mg/L, examen de orina completo normal.",
+            "Ecografía abdominal muestra estructura tubular no compresible en FID de 9 mm de diámetro con líquido libre laminar."
+          ],
+          options: [
+            "Apendicitis aguda",
+            "Cólico renal derecho",
+            "Diverticulitis aguda",
+            "Adenitis mesentérica"
+          ],
+          correct: 0,
+          explanation: "Migración del dolor a FID, anorexia, Blumberg (+), leucocitosis y apéndice >6 mm no compresible en ecografía son clásicos de Apendicitis aguda."
+        },
+        {
+          specialty: "Endocrinología y Diabetes",
+          motivo: "Mujer de 22 años es traída por compromiso de conciencia y vómitos de 24 horas.",
+          clues: [
+            "Diabetes mellitus tipo 1 diagnosticada a los 12 años; suspendió insulina hace 3 días por cuadro gripal.",
+            "Poliuria, polidipsia intensa, dolor abdominal difuso y vómitos alimentarios.",
+            "PA 95/60 mmHg, FC 122 lpm, FR 28 rpm profunda (respiración de Kussmaul), mucosas secas, aliento cetónico.",
+            "Glicemia 460 mg/dL, pH arterial 7.14, HCO3- 9 mEq/L, cetonemia positiva, potasio 5.1 mEq/L.",
+            "ECG sin signos de hiperkalemia severa; Rx de tórax normal."
+          ],
+          options: [
+            "Cetoacidosis diabética",
+            "Estado hiperosmolar hiperglicémico",
+            "Hipoglicemia severa",
+            "Acidosis láctica por metformina"
+          ],
+          correct: 0,
+          explanation: "DM1 con suspensión de insulina, hiperglicemia >250 mg/dL, acidosis metabólica con anión gap aumentado y cetonemia (+) definen Cetoacidosis diabética."
+        },
+        {
+          specialty: "Ginecología y Obstetricia",
+          motivo: "Mujer de 29 años consulta por dolor hipogástrico súbito y lipotimia.",
+          clues: [
+            "Usuaria de DIU de cobre, FUR hace 7 semanas, sin controles recientes.",
+            "Dolor intenso en fosa ilíaca izquierda de inicio brusco, acompañado de escaso sangrado genital oscuro y mareos.",
+            "PA 85/55 mmHg, FC 118 lpm, palidez mucocutánea. Abdomen doloroso en hipogastrio con signos de irritación peritoneal.",
+            "Subunidad beta-hCG en sangre positiva (2.800 mUI/mL), hemoglobina 8.9 g/dL.",
+            "Ecografía transvaginal muestra útero vacío, masa anexial izquierda de 3.5 cm y abundante líquido libre en fondo de saco de Douglas."
+          ],
+          options: [
+            "Embarazo ectópico roto",
+            "Quiste ovárico hemorrágico",
+            "Enfermedad inflamatoria pélvica",
+            "Aborto incompleto"
+          ],
+          correct: 0,
+          explanation: "Atraso menstrual, beta-hCG (+), útero vacío, inestabilidad hemodinámica y hemoperitoneo confirman Embarazo ectópico roto."
+        },
+        {
+          specialty: "Medicina Respiratoria",
+          motivo: "Mujer de 52 años consulta por disnea de inicio súbito y dolor torácico pleurítico.",
+          clues: [
+            "Operada de prótesis de cadera derecha hace 10 días, en reposo relativo; usuaria de terapia hormonal.",
+            "Disnea de reposo de aparición brusca hace 2 horas y dolor tipo puntada de costado derecho.",
+            "FC 114 lpm, FR 26 rpm, SatO2 88% ambiental, PA 115/75 mmHg. Examen pulmonar sin ruidos agregados; pantorrilla derecha aumentada de volumen.",
+            "Dímero D muy elevado (3.200 ng/mL), gasometría arterial con hipoxemia y alcalosis respiratoria.",
+            "Angio-TC de tórax evidencia defecto de llene en arteria pulmonar lobar inferior derecha."
+          ],
+          options: [
+            "Tromboembolismo pulmonar",
+            "Neumotórax espontáneo",
+            "Neumonía intrahospitalaria",
+            "Insuficiencia cardíaca aguda"
+          ],
+          correct: 0,
+          explanation: "Cirugía ortopédica reciente, disnea súbita, taquicardia, desaturación y defecto de llene en Angio-TC confirman Tromboembolismo pulmonar."
+        },
+        {
+          specialty: "Nefrología y Urología",
+          motivo: "Mujer de 31 años consulta por fiebre alta, escalofríos y dolor lumbar derecho de 48 horas.",
+          clues: [
+            "Antecedente de infecciones urinarias bajas a repetición; sin otras enfermedades crónicas.",
+            "Disuria y polaquiuria hace 4 días, seguidas de fiebre hasta 39°C, escalofríos y náuseas.",
+            "T° 38.8°C, FC 105 lpm, PA 110/70 mmHg. Puñopercusión lumbar derecha intensamente positiva.",
+            "Orina completa con leucocituria masiva, nitritos positivos y cilindros leucocitarios; leucocitos 16.200/mm³, PCR 120 mg/L.",
+            "Ecografía renal sin dilatación pielocaliciaria ni litiasis."
+          ],
+          options: [
+            "Pielonefritis aguda",
+            "Cistitis aguda no complicada",
+            "Nefrolitiasis no complicada",
+            "Apendicitis retrocecal"
+          ],
+          correct: 0,
+          explanation: "Fiebre, puñopercusión positiva, síntomas urinarios bajos previos y sedimento inflamatorio confirman Pielonefritis aguda."
+        },
+        {
+          specialty: "Endocrinología y Diabetes",
+          motivo: "Mujer de 44 años consulta por fatiga progresiva y aumento de peso de 6 meses.",
+          clues: [
+            "Antecedente familiar de enfermedad tiroidea autoinmune; sin cirugías previas.",
+            "Astenia marcada, intolerancia al frío, constipación, piel seca y caída del cabello.",
+            "FC 54 lpm, PA 125/85 mmHg, piel áspera y fría, bocio difuso pequeño no doloroso, reflejos osteotendinosos con fase de relajación lenta.",
+            "TSH 28 mUI/L, T4 libre 0.4 ng/dL (baja), anticuerpos anti-TPO positivos.",
+            "Ecografía tiroidea muestra parénquima heterogéneo con pseudonódulos sugestivo de tiroiditis crónica."
+          ],
+          options: [
+            "Hipotiroidismo primario (Tiroiditis de Hashimoto)",
+            "Síndrome de Cushing",
+            "Anemia ferropénica aislada",
+            "Depresión mayor primaria"
+          ],
+          correct: 0,
+          explanation: "TSH elevada con T4 libre baja y anti-TPO positivos confirman Hipotiroidismo primario autoinmune (Tiroiditis de Hashimoto)."
+        },
+        {
+          specialty: "Cirugía General",
+          motivo: "Mujer de 47 años consulta por dolor en hipocondrio derecho de 14 horas de evolución.",
+          clues: [
+            "Obesidad grado I, multiparidad, episodios previos de cólico biliar tras comidas grasas.",
+            "Dolor continuo en hipocondrio derecho irradiado a dorso, acompañado de náuseas y fiebre.",
+            "T° 38.1°C, FC 98 lpm. Signo de Murphy positivo a la palpación profunda en hipocondrio derecho.",
+            "Leucocitos 13.500/mm³, PCR 48 mg/L, bilirrubina total 1.1 mg/dL, fosfatasas alcalinas normales.",
+            "Ecografía abdominal muestra vesícula biliar distendida, pared de 5 mm, cálculos en su interior y Murphy ecográfico (+)."
+          ],
+          options: [
+            "Colecistitis aguda litiásica",
+            "Colangitis aguda",
+            "Pancreatitis aguda",
+            "Úlcera péptica perforada"
+          ],
+          correct: 0,
+          explanation: "Dolor en HD >6 horas, fiebre, Murphy (+), leucocitosis y pared vesicular engrosada con litiasis confirman Colecistitis aguda litiásica."
+        },
+        {
+          specialty: "Neurología",
+          motivo: "Hombre de 68 años es traído por pérdida súbita de fuerza en hemicuerpo derecho hace 1 hora.",
+          clues: [
+            "Hipertenso, diabético tipo 2, fibrilación auricular paroxística sin anticoagulación.",
+            "Inicio brusco de hemiparesia derecha y dificultad para articular palabras mientras desayunaba.",
+            "PA 165/90 mmHg, FC 88 lpm irregular. Hemiparesia faciobraquiocrural derecha y afasia de expresión.",
+            "Glicemia capilar 132 mg/dL, INR 1.0, plaquetas 210.000/mm³.",
+            "TC de cerebro sin contraste sin signos de hemorragia intracraneal ni lesiones agudas establecidas."
+          ],
+          options: [
+            "Accidente cerebrovascular isquémico agudo",
+            "Hemorragia intracerebral",
+            "Crisis epiléptica con parálisis de Todd",
+            "Hipoglicemia focal"
+          ],
+          correct: 0,
+          explanation: "Déficit neurológico focal súbito en paciente con FA sin anticoagulación y TC sin hemorragia orienta a ACV isquémico agudo en ventana terapéutica."
+        },
+        {
+          specialty: "Pediatría",
+          motivo: "Lactante de 8 meses es traído por dificultad respiratoria y sibilancias de 2 días.",
+          clues: [
+            "Nacido de término, sin antecedentes mórbidos; hermano mayor con cuadro catarral hace 4 días.",
+            "Comenzó con rinorrea serosa y tos, evolucionando con rechazo alimentario y respiración rápida.",
+            "FR 58 rpm, SatO2 90% ambiental, tiraje subcostal, espiración prolongada y sibilancias espiratorias difusas.",
+            "Hemograma normal, PCR 12 mg/L; panel viral positivo para Virus Respiratorio Sincicial (VRS).",
+            "Rx de tórax muestra hiperinsuflación pulmonar bilateral y atelectasia laminar derecha."
+          ],
+          options: [
+            "Bronquiolitis aguda",
+            "Neumonía bacteriana",
+            "Cuerpo extraño en vía aérea",
+            "Laringitis aguda (Crup)"
+          ],
+          correct: 0,
+          explanation: "Primer episodio de sibilancias en lactante menor de 2 años precedido de pródromo catarral y VRS (+) es diagnóstico de Bronquiolitis aguda."
+        },
+        {
+          specialty: "Pediatría",
+          motivo: "Lactante de 8 meses traído a urgencias por episodios intermitentes de llanto inconsolable y vómitos desde hace 12 horas.",
+          clues: [
+            "Lactante eutrófico sin antecedentes mórbidos, con cuadro de gastroenteritis viral hace una semana y esquema de vacunación al día.",
+            "Presenta crisis de dolor abdominal intenso cada 15 a 20 minutos, en las que encoge las piernas sobre el abdomen, intercaladas con periodos de decaimiento y somnolencia, además de deposiciones con mucosidad y sangre.",
+            "Al examen físico se encuentra pálido, algo letárgico entre crisis, con abdomen blando pero doloroso en cuadrante superior derecho donde se palpa una masa alargada tipo salchicha.",
+            "Hemograma con leucocitosis leve de 13.500/mm³, proteína C reactiva levemente elevada y electrolitos plasmáticos dentro de rangos normales.",
+            "Ecografía abdominal muestra imagen en 'diana' o 'donut' en el cuadrante superior derecho, compatible con segmento intestinal invaginado."
+          ],
+          options: ["Estenosis hipertrófica del píloro", "Invaginación intestinal", "Apendicitis aguda", "Divertículo de Meckel"],
+          correct: 1,
+          explanation: "La tríada clásica de dolor abdominal cólico intermitente, masa palpable en cuadrante superior derecho y deposiciones en 'jalea de grosella' en un lactante menor de 2 años, confirmada por el signo de la diana en la ecografía abdominal, es característica de la invaginación intestinal."
+        },
+        {
+          specialty: "Pediatría",
+          motivo: "Preescolar de 3 años consulta por palidez progresiva, decaimiento y disminución marcada de la diuresis tras cuadro diarreico.",
+          clues: [
+            "Sin antecedentes crónicos. Hace 6 días inició diarrea acuosa que posteriormente se tornó sanguinolenta, tras consumir carne molida mal cocida.",
+            "Evoluciona con irritabilidad, anorexia, palidez cutaneomucosa progresiva y oliguria de 24 horas de evolución.",
+            "Al examen destaca palidez marcada, petequias aisladas en extremidades inferiores, edema palpebral leve e hipertensión arterial para su edad.",
+            "Hemograma muestra anemia normocítica normocrómica con esquistocitos en el frotis, trombocitopenia de 38.000/mm³ y creatinina plasmática elevada en 2,8 mg/dL.",
+            "Ecografía renal evidencia riñones de tamaño normal con aumento difuso de la ecogenicidad cortical, sin dilatación de la vía urinaria."
+          ],
+          options: ["Púrpura trombocitopénica inmune", "Glomerulonefritis postestreptocócica", "Síndrome hemolítico urémico", "Púrpura de Schönlein-Henoch"],
+          correct: 2,
+          explanation: "La tríada de anemia hemolítica microangiopática (esquistocitos), trombocitopenia e insuficiencia renal aguda posterior a una diarrea con sangre (frecuentemente por E. coli productora de toxina Shiga) define al síndrome hemolítico urémico."
+        },
+        {
+          specialty: "Ginecología y Obstetricia",
+          motivo: "Embarazada de 34 semanas acude a urgencias por cefalea intensa, visión borrosa y dolor en epigastrio de inicio reciente.",
+          clues: [
+            "Primigesta de 28 años, sin controles prenatales desde la semana 24, sin antecedentes de hipertensión arterial previa al embarazo.",
+            "Refiere cefalea holocraneana refractaria a paracetamol, fotopsias y epigastralgia urente de 4 horas de evolución.",
+            "Presión arterial de 170/115 mmHg en dos tomas separadas, reflejos osteotendinosos exaltados con clonus rotuliano y edema generalizado.",
+            "Proteinuria en tira reactiva +++ (y relación proteína/creatinina >0,3), plaquetas de 85.000/mm³, AST 140 U/L y LDH 720 U/L.",
+            "Registro basal no estresante reactivo y ecografía obstétrica con feto único vivo, crecimiento acorde y Doppler de arterias uterinas con aumento de resistencia."
+          ],
+          options: ["Preeclampsia severa", "Hipertensión gestacional", "Hígado graso agudo del embarazo", "Colestasia intrahepática del embarazo"],
+          correct: 0,
+          explanation: "Gestante >20 semanas con hipertensión severa (≥160/110 mmHg), proteinuria y signos de compromiso de órgano blanco (cefalea, fotopsias, epigastralgia, trombocitopenia y elevación de transaminasas) configura una preeclampsia severa (con criterios de gravedad / síndrome de HELLP)."
+        },
+        {
+          specialty: "Ginecología y Obstetricia",
+          motivo: "Gestante de 36 semanas ingresa por dolor abdominal súbito e intenso asociado a sangrado genital oscuro.",
+          clues: [
+            "Multípara de 35 años, fumadora activa, con antecedente de hipertensión arterial crónica en tratamiento irregular.",
+            "Presenta dolor abdominal continuo de inicio brusco, acompañado de metrorragia escasa de sangre oscura y disminución de movimientos fetales.",
+            "Útero hipertónico ('en madera'), muy sensible a la palpación, con presión arterial de 90/60 mmHg y taquicardia materna de 118 lpm.",
+            "Hemoglobina de 8,9 g/dL, plaquetas de 110.000/mm³ y fibrinógeno descendido en 140 mg/dL.",
+            "Monitoreo fetal electrónico muestra bradicardia fetal sostenida de 95 lpm; ecografía rápida descarta placenta previa."
+          ],
+          options: ["Placenta previa oclusiva", "Rotura uterina", "Vasa previa rota", "Desprendimiento prematuro de placenta normoinserta"],
+          correct: 3,
+          explanation: "El dolor abdominal súbito con hipertonía uterina, metrorragia oscura, compromiso hemodinámico materno y sufrimiento fetal agudo en el tercer trimestre, en paciente con factores de riesgo (hipertensión, tabaquismo), es clásico del desprendimiento prematuro de placenta normoinserta (DPPNI)."
+        },
+        {
+          specialty: "Cirugía General",
+          motivo: "Hombre de 54 años consulta por dolor epigástrico súbito, transfictivo y de máxima intensidad desde hace 3 horas.",
+          clues: [
+            "Antecedente de artrosis de rodilla en tratamiento crónico con AINEs (ketoprofeno) y tabaquismo de 20 paquetes-año.",
+            "Inició dolor epigástrico brusco, intenso, que rápidamente se generalizó a todo el abdomen, acompañado de náuseas sin vómitos.",
+            "Paciente inmóvil en camilla, taquicárdico, con abdomen en tabla, defensa muscular difusa, signo de Blumberg positivo y abolición de ruidos hidroaéreos.",
+            "Leucocitosis de 15.800/mm³ con desviación izquierda, proteína C reactiva elevada y amilasa sérica levemente aumentada.",
+            "Radiografía de tórax en bipedestación evidencia neumoperitoneo subdiafragmático bilateral."
+          ],
+          options: ["Úlcera péptica perforada", "Pancreatitis aguda grave", "Isquemia mesentérica aguda", "Obstrucción intestinal mecánica"],
+          correct: 0,
+          explanation: "El dolor abdominal súbito con irritación peritoneal difusa ('abdomen en tabla') en un usuario crónico de AINEs, asociado a neumoperitoneo subdiafragmático en la radiografía de tórax, confirma una úlcera péptica perforada."
+        },
+        {
+          specialty: "Traumatología",
+          motivo: "Hombre de 28 años consulta en urgencias por dolor intenso en pierna derecha tras sufrir accidente en motocicleta hace 6 horas.",
+          clues: [
+            "Sin antecedentes mórbidos. Fue reducido e inmovilizado con yeso cerrado hace 4 horas por fractura cerrada de tibia derecha.",
+            "Refiere dolor progresivo e intolerable en la pierna que no cede con morfina endovenosa, acompañado de parestesias en el primer espacio interdigital del pie.",
+            "Pierna derecha tensa y edematosa bajo el yeso; dolor extremo a la extensión pasiva de los ortejos, con pulso pedio presente pero disminuido y llene capilar enlentecido.",
+            "CK total de 4.850 U/L, potasio sérico de 5,4 mEq/L y creatinina de 1,4 mg/dL.",
+            "Radiografía de pierna confirma fractura diafisaria de tibia; medición de presión intracompartimental del compartimento anterior es de 42 mmHg (presión diastólica de 70 mmHg)."
+          ],
+          options: ["Trombosis venosa profunda", "Síndrome compartimental agudo", "Lesión aislada del nervio fibular común", "Celulitis necrotizante postraumática"],
+          correct: 1,
+          explanation: "El dolor desproporcionado que no cede con opioides, exacerbado por el estiramiento pasivo muscular, junto a parestesias y presión intracompartimental >30 mmHg (o delta P <30 mmHg) confirman un síndrome compartimental agudo, que requiere fasciotomía de urgencia."
+        },
+        {
+          specialty: "Oftalmología",
+          motivo: "Mujer de 64 años consulta por dolor ocular derecho intenso de inicio súbito, cefalea frontal y vómitos hace 3 horas.",
+          clues: [
+            "Antecedente de hipermetropía corregida con lentes; refiere haber estado viendo televisión a oscuras antes del inicio del cuadro.",
+            "Presenta disminución brusca de la agudeza visual en ojo derecho y percepción de halos coloreados alrededor de las luces, asociado a náuseas y vómitos.",
+            "Ojo derecho con inyección ciliar profunda, córnea opaca (edema corneal), cámara anterior estrecha y pupila en midriasis media arreactiva.",
+            "Hemograma, perfil bioquímico y electrolitos plasmáticos dentro de rangos normales.",
+            "Tonometría de aplanación muestra presión intraocular de 56 mmHg en ojo derecho (14 mmHg en ojo izquierdo) y gonioscopía evidencia ángulo iridocorneal cerrado."
+          ],
+          options: ["Uveítis anterior aguda", "Queratitis herpética", "Glaucoma agudo de ángulo cerrado", "Neuritis óptica isquémica"],
+          correct: 2,
+          explanation: "La tríada de dolor ocular severo con síntomas neurovegetativos, midriasis media arreactiva, edema corneal y presión intraocular marcadamente elevada con ángulo cerrado en paciente hipermétrope es característica del glaucoma agudo de ángulo cerrado."
+        },
+        {
+          specialty: "Otorrinolaringología",
+          motivo: "Hombre de 24 años consulta por odinofagia intensa unilateral derecha, fiebre y dificultad para abrir la boca de 3 días de evolución.",
+          clues: [
+            "Antecedente de amigdalitis aguda tratada de forma incompleta con amoxicilina hace una semana.",
+            "Refiere dolor faríngeo severo localizado a derecha, disfagia para líquidos, sialorrea y cambio en el tono de la voz ('voz de papa caliente').",
+            "Fiebre de 38,9 °C, trismus marcado, abombamiento eritematoso del pilar amigdalino anterior derecho con desplazamiento de la úvula hacia la izquierda y adenopatía cervical dolorosa.",
+            "Leucocitosis de 17.400/mm³ con desviación a izquierda y proteína C reactiva de 142 mg/L.",
+            "Ecografía intraoral y TC de cuello con contraste muestran colección hipodensa con realce periférico de 2,5 cm en el espacio periamigdalino derecho."
+          ],
+          options: ["Absceso periamigdalino", "Epiglotitis aguda", "Mononucleosis infecciosa", "Angina de Ludwig"],
+          correct: 0,
+          explanation: "La combinación de odinofagia unilateral, trismus, voz empastada, abombamiento del pilar anterior con desviación contralateral de la úvula y colección en la TC confirma un absceso periamigdalino, cuyo manejo incluye drenaje y antibioterapia."
+        },
+        {
+          specialty: "Dermatología",
+          motivo: "Mujer de 32 años consulta por lesiones cutáneas dolorosas, fiebre y ardor ocular y bucal progresivos desde hace 48 horas.",
+          clues: [
+            "Epilepsia de reciente diagnóstico; inició tratamiento con lamotrigina hace 18 días.",
+            "Comenzó con pródromo febril, malestar general y odinofagia, seguido de exantema eritematoso doloroso en tronco y erosiones en boca y ojos.",
+            "Máculas eritematosas purpúricas con centro necrótico y ampollas flácidas que comprometen el 6% de la superficie corporal, signo de Nikolsky positivo, costras hemorrágicas labiales e inyección conjuntival bilateral.",
+            "Leucocitosis leve, PCR elevada y función renal y hepática conservadas.",
+            "Biopsia de piel evidencia necrosis epidérmica de espesor total con escaso infiltrado inflamatorio dérmico e inmunofluorescencia directa negativa."
+          ],
+          options: ["Pénfigo vulgar", "Eritema multiforme menor", "Síndrome de piel escaldada estafilocócica", "Síndrome de Stevens-Johnson"],
+          correct: 3,
+          explanation: "El antecedente de fármaco de alto riesgo (lamotrigina), compromiso de al menos dos mucosas, signo de Nikolsky positivo, desprendimiento epidérmico <10% de la superficie corporal y necrosis epidérmica en la biopsia definen al síndrome de Stevens-Johnson."
+        },
+        {
+          specialty: "Salud Pública / Toxicología",
+          motivo: "Trabajador agrícola de 41 años es traído a urgencias por dificultad respiratoria, vómitos y confusión tras jornada laboral.",
+          clues: [
+            "Sin antecedentes médicos; estuvo fumigando frutales durante 4 horas sin equipo de protección personal.",
+            "Presentó cefalea, visión borrosa, sialorrea abundante, cólicos abdominales, diarrea y disnea progresiva.",
+            "Paciente sudoroso, con bradicardia de 48 lpm, miosis puntiforme bilateral, sibilancias y crepitaciones húmedas difusas, además de fasciculaciones musculares.",
+            "Gases arteriales con acidosis respiratoria y actividad de colinesterasa eritrocitaria y plasmática disminuida en más de un 70%.",
+            "Radiografía de tórax muestra infiltrados alveolares bilaterales compatibles con edema pulmonar no cardiogénico; ECG evidencia bradicardia sinusal."
+          ],
+          options: ["Intoxicación por monóxido de carbono", "Intoxicación por organofosforados", "Síndrome anticolinérgico agudo", "Intoxicación por paraquat"],
+          correct: 1,
+          explanation: "La exposición laboral agrícola junto al síndrome colinérgico completo (muscarínico: miosis, broncorrea, bradicardia, sialorrea; nicotínico: fasciculaciones; y compromiso del SNC) y la caída marcada de la colinesterasa confirman intoxicación por organofosforados."
+        },
+        {
+          specialty: "Gastroenterología",
+          motivo: "Hombre de 56 años consulta en urgencias por hematemesis abundante y mareos de 3 horas de evolución.",
+          clues: [
+            "Antecedente de consumo crónico de alcohol de 80 g/día por más de 20 años, sin controles médicos recientes.",
+            "Refiere dos episodios de vómitos con sangre roja rutilante y coágulos, precedidos de sensación de lipotimia y sudoración fría.",
+            "PA 85/50 mmHg, FC 118 lpm, palidez mucocutánea, ictericia escleral leve, telangiectasias en tórax y ascitis moderada con circulación colateral abdominal.",
+            "Hb 7,8 g/dL, plaquetas 68.000/mm³, INR 1,9, bilirrubina total 3,1 mg/dL, albúmina 2,6 g/dL.",
+            "Endoscopía digestiva alta de urgencia muestra cordones venosos tortuosos dilatados en el tercio distal del esófago con punto rojo y sangrado activo en napa."
+          ],
+          options: ["Úlcera péptica duodenal perforada", "Hemorragia digestiva alta variceal por hipertensión portal", "Síndrome de Mallory-Weiss", "Gastritis erosiva por AINEs"],
+          correct: 1,
+          explanation: "El antecedente de alcoholismo crónico, estigmas de daño hepático crónico (ictericia, ascitis, telangiectasias), trombocitopenia e INR prolongado orientan a cirrosis con hipertensión portal; la endoscopía confirma várices esofágicas sangrantes."
+        },
+        {
+          specialty: "Cardiología",
+          motivo: "Hombre de 64 años consulta por dolor torácico súbito de máxima intensidad desde el inicio.",
+          clues: [
+            "Antecedente de hipertensión arterial crónica de mal control y tabaquismo activo de 30 paquetes-año.",
+            "Dolor retroesternal desgarrante, de inicio brusco hace 45 minutos, irradiado a región interescapular, acompañado de diaforesis profusa.",
+            "PA 195/105 mmHg en brazo derecho y 150/85 mmHg en brazo izquierdo; soplo diastólico precoz en foco aórtico y pulso radial izquierdo disminuido.",
+            "Troponina I ultrasensible levemente elevada, dímero D > 5.000 ng/mL, creatinina 1,4 mg/dL.",
+            "Angio-TC de tórax evidencia colgajo intimal que separa luz verdadera y falsa desde la raíz aórtica hasta la aorta descendente."
+          ],
+          options: ["Disección aórtica aguda", "Infarto agudo al miocardio con supradesnivel del ST", "Tromboembolismo pulmonar masivo", "Pericarditis aguda"],
+          correct: 0,
+          explanation: "El dolor torácico desgarrante súbito irradiado a dorso, la asimetría de presión arterial y pulsos entre extremidades superiores y el soplo de insuficiencia aórtica son clásicos de disección aórtica aguda, confirmada por angio-TC."
+        },
+        {
+          specialty: "Neurología",
+          motivo: "Mujer de 38 años consulta por debilidad progresiva en extremidades inferiores de 4 días de evolución.",
+          clues: [
+            "Antecedente de cuadro diarreico autolimitado hace 2 semanas, sin otras comorbilidades crónicas.",
+            "Refiere parestesias distales en ambos pies seguidas de pérdida de fuerza ascendente que actualmente le dificulta ponerse de pie.",
+            "Paresia simétrica 3/5 en extremidades inferiores y 4/5 en superiores, arreflexia osteotendínea generalizada y sensibilidad vibratoria conservada.",
+            "LCR con proteínas de 145 mg/dL y 2 leucocitos/mm³ (disociación albúmino-citológica).",
+            "Electromiografía y estudio de conducción nerviosa muestran polineuropatía desmielinizante aguda con prolongación de latencias distales y ondas F ausentes."
+          ],
+          options: ["Mielitis transversa aguda", "Miastenia gravis en crisis", "Síndrome de Guillain-Barré", "Esclerosis lateral amiotrófica"],
+          correct: 2,
+          explanation: "La debilidad simétrica ascendente con arreflexia tras una infección gastrointestinal previa, junto a disociación albúmino-citológica en LCR y patrón desmielinizante en el estudio electrofisiológico, confirman síndrome de Guillain-Barré."
+        },
+        {
+          specialty: "Medicina Interna",
+          motivo: "Hombre de 71 años es traído a urgencias por astenia intensa, palpitaciones y debilidad muscular generalizada.",
+          clues: [
+            "Antecedente de enfermedad renal crónica etapa 4 en control irregular y uso reciente de espironolactona e ibuprofeno por lumbalgia.",
+            "Refiere sensación de debilidad progresiva en las últimas 24 horas y mareos ocasionales, con oliguria marcada.",
+            "PA 100/60 mmHg, FC 46 lpm irregular, extremidades frías, fuerza muscular disminuida globalmente sin focalidad neurológica.",
+            "Potasio sérico 7,4 mEq/L, creatinina 4,8 mg/dL, BUN 68 mg/dL, bicarbonato 16 mEq/L.",
+            "Electrocardiograma muestra ondas T picudas y simétricas, prolongación del intervalo PR, aplanamiento de onda P y ensanchamiento del QRS."
+          ],
+          options: ["Hipocalcemia sintomática", "Bloqueo auriculoventricular completo isquémico", "Intoxicación digitálica", "Hiperkalemia severa"],
+          correct: 3,
+          explanation: "El deterioro agudo de función renal asociado a fármacos retenedores de potasio y AINEs desencadena hiperkalemia severa (K+ 7,4 mEq/L), con alteraciones electrocardiográficas típicas de riesgo vital."
+        },
+        {
+          specialty: "Cirugía General",
+          motivo: "Mujer de 76 años consulta por dolor abdominal difuso de inicio súbito hace 4 horas.",
+          clues: [
+            "Antecedente de fibrilación auricular crónica sin tratamiento anticoagulante por abandono de controles.",
+            "Dolor abdominal periumbilical muy intenso, desproporcionado, acompañado de un episodio de vómito y deposición líquida.",
+            "PA 110/70 mmHg, FC 112 lpm irregular; abdomen blando, depresible, con dolor difuso a la palpación profunda pero sin signos de irritación peritoneal.",
+            "Leucocitos 19.500/mm³, lactato sérico 5,2 mmol/L, acidosis metabólica en gases arteriales y dímero D elevado.",
+            "Angio-TC de abdomen y pelvis muestra defecto de llene tromboembólico en el origen de la arteria mesentérica superior y neumatosis intestinal incipiente."
+          ],
+          options: ["Isquemia mesentérica aguda", "Pancreatitis aguda grave", "Obstrucción intestinal por bridas", "Diverticulitis aguda perforada"],
+          correct: 0,
+          explanation: "El dolor abdominal súbito desproporcionado al examen físico en una paciente con fibrilación auricular no anticoagulada, asociado a lactato elevado y oclusión de la arteria mesentérica superior en angio-TC, es diagnóstico de isquemia mesentérica aguda."
+        },
+        {
+          specialty: "Endocrinología y Diabetes",
+          motivo: "Mujer de 32 años consulta por palpitaciones, baja de peso involuntaria e intolerancia al calor de 3 meses de evolución.",
+          clues: [
+            "Sin antecedentes mórbidos conocidos; madre con patología tiroidea autoinmune. No consume fármacos ni suplementos.",
+            "Refiere pérdida de 6 kg pese a aumento del apetito, deposiciones frecuentes, nerviosismo, insomnio y temblor fino distal.",
+            "FC 118 lpm, PA 135/70 mmHg, piel húmeda y caliente, exoftalmos bilateral leve, bocio difuso no doloroso con soplo a la auscultación y temblor fino en manos.",
+            "TSH < 0,01 mUI/L, T4 libre 3,8 ng/dL, T3 total elevada y anticuerpos anti-receptor de TSH (TRAb) positivos.",
+            "Cintigrafía tiroidea con tecnecio-99m muestra captación difusa homogénea aumentada; ecografía tiroidea evidencia glándula aumentada de tamaño con hipervascularización difusa."
+          ],
+          options: ["Tiroiditis subaguda de De Quervain", "Enfermedad de Graves-Basedow", "Bocio multinodular tóxico", "Adenoma tiroideo tóxico"],
+          correct: 1,
+          explanation: "La tríada de hipertiroidismo, bocio difuso con soplo y oftalmopatía, junto con TSH suprimida, T4L elevada, TRAb positivos y captación difusa aumentada en cintigrafía, confirman enfermedad de Graves-Basedow."
+        },
+        {
+          specialty: "Endocrinología y Diabetes",
+          motivo: "Hombre de 41 años es traído a urgencias por compromiso de conciencia, vómitos persistentes y marcada debilidad generalizada.",
+          clues: [
+            "Antecedente de astenia progresiva, anorexia y pérdida de 8 kg en los últimos 6 meses; sin controles médicos recientes.",
+            "Presenta náuseas, vómitos, dolor abdominal difuso, mareos al incorporarse y oscurecimiento progresivo de la piel en zonas de roce.",
+            "PA 78/48 mmHg que no responde a bolo inicial de cristaloides, FC 116 lpm, deshidratado, hiperpigmentación en pliegues palmares, nudillos y mucosa oral.",
+            "Sodio 126 mEq/L, potasio 5,9 mEq/L, glicemia 54 mg/dL, cortisol plasmático basal matinal 2,1 µg/dL y ACTH muy elevada.",
+            "TAC de abdomen muestra glándulas suprarrenales atróficas sin masas ni calcificaciones; ECG con ondas T picudas."
+          ],
+          options: ["Shock séptico de foco abdominal", "Hipotiroidismo descompensado (coma mixedematoso)", "Síndrome de secreción inadecuada de ADH (SIADH)", "Crisis suprarrenal por insuficiencia suprarrenal primaria"],
+          correct: 3,
+          explanation: "La hipotensión refractaria a volumen, hiponatremia, hiperkalemia, hipoglicemia e hiperpigmentación cutáneo-mucosa con cortisol bajo y ACTH elevada son características de una crisis addisoniana (insuficiencia suprarrenal primaria)."
+        },
+        {
+          specialty: "Enfermedades Infecciosas",
+          motivo: "Hombre de 58 años consulta por fiebre intermitente de 3 semanas de evolución, sudoración nocturna y compromiso del estado general.",
+          clues: [
+            "Antecedente de valvulopatía mitral reumática leve y extracción dental hace 5 semanas sin profilaxis antibiótica.",
+            "Refiere fiebre vespertina hasta 38,6 °C, escalofríos, baja de peso de 4 kg, mialgias y aparición de lesiones dolorosas en pulpejos de dedos.",
+            "Temperatura 38,4 °C, FC 104 lpm, soplo holosistólico grado III/VI en foco mitral irradiado a axila, esplenomegalia palpable y nódulos de Osler en dedos.",
+            "Hemocultivos seriados (3/3) positivos para Streptococcus viridans; PCR 112 mg/L, VHS 78 mm/h, anemia normocítica normocrómica y microhematuria.",
+            "Ecocardiograma transesofágico evidencia vegetación móvil de 11 mm en velo anterior de válvula mitral con insuficiencia mitral moderada."
+          ],
+          options: ["Endocarditis infecciosa subaguda", "Fiebre reumática aguda", "Linfoma de Hodgkin", "Vasculitis asociada a ANCA"],
+          correct: 0,
+          explanation: "Cumple criterios de Duke definitivos para endocarditis infecciosa: hemocultivos positivos para Streptococcus viridans y vegetación en ecocardiograma transesofágico, además de fiebre prolongada, soplo regurgitante y fenómenos inmunológicos."
+        },
+        {
+          specialty: "Medicina Interna",
+          motivo: "Mujer de 27 años consulta por artralgias simétricas en manos y muñecas, fiebre leve y lesiones cutáneas faciales de 2 meses de evolución.",
+          clues: [
+            "Sin antecedentes crónicos; refiere caída importante del cabello y úlceras orales indoloras recurrentes en el último mes.",
+            "Presenta dolor e inflamación en articulaciones metacarpofalángicas e interfalángicas proximales, fatiga intensa y empeoramiento del rash tras exposición solar.",
+            "Temperatura 37,9 °C, eritema malar en alas de mariposa que respeta surcos nasogenianos, sinovitis leve bilateral en muñecas y alopecía no cicatricial.",
+            "Hemoglobina 10,2 g/dL, leucocitos 3.100/mm³, plaquetas 115.000/mm³, ANA 1:640 patrón homogéneo, anti-dsDNA positivo, C3 y C4 disminuidos.",
+            "Examen de orina completa muestra proteinuria 2+ y cilindros eritrocitarios; radiografía de manos sin erosiones óseas."
+          ],
+          options: ["Artritis reumatoide", "Dermatomiositis", "Lupus eritematoso sistémico", "Rosácea asociada a artritis reactiva"],
+          correct: 2,
+          explanation: "Mujer joven con fotosensibilidad, eritema malar, úlceras orales, artritis no erosiva, citopenias, hipocomplementemia, ANA y anti-dsDNA positivos junto a compromiso renal cumple criterios clasificatorios de lupus eritematoso sistémico."
+        },
+        {
+          specialty: "Psiquiatría",
+          motivo: "Mujer de 29 años es traída a urgencias por agitación psicomotora, sudoración profusa y temblor intenso de inicio agudo hace 4 horas.",
+          clues: [
+            "En tratamiento por trastorno depresivo mayor con sertralina; hace 2 días inició tramadol por lumbago agudo y consumió hierba de San Juan.",
+            "Presenta confusión, ansiedad marcada, diaforesis profusa, diarrea y sacudidas musculares involuntarias en extremidades inferiores.",
+            "Temperatura 39,1 °C, FC 128 lpm, PA 162/94 mmHg, midriasis bilateral reactiva, hiperreflexia marcada y clonus inducible bilateral en tobillos.",
+            "CK total discretamente elevada (480 U/L), leucocitosis leve (12.400/mm³), función renal, electrolitos y perfil hepático normales.",
+            "TAC de cerebro sin contraste normal; punción lumbar y estudio de líquido cefalorraquídeo sin alteraciones; ECG con taquicardia sinusal."
+          ],
+          options: ["Síndrome neuroléptico maligno", "Síndrome serotoninérgico", "Intoxicación por anticolinérgicos", "Abstinencia alcohólica severa (delirium tremens)"],
+          correct: 1,
+          explanation: "La combinación de fármacos serotoninérgicos (ISRS + tramadol + hierba de San Juan) con inicio agudo de disautonomía, alteración del estado mental e hiperexcitabilidad neuromuscular (hiperreflexia y clonus) confirma síndrome serotoninérgico."
+        },
+        {
+          specialty: "Cardiología",
+          motivo: "Hombre de 32 años consulta en urgencias por dolor torácico retroesternal de 24 horas de evolución.",
+          clues: [
+            "Sin antecedentes mórbidos crónicos ni factores de riesgo cardiovascular; refiere cuadro respiratorio alto autolimitado hace 10 días.",
+            "Dolor torácico opresivo-punzante que aumenta con la inspiración profunda y el decúbito supino, y disminuye al inclinarse hacia adelante.",
+            "Febrícula de 37,8 °C, FC 98 lpm, PA 120/75 mmHg; a la auscultación cardíaca se percibe roce pericárdico sisto-diastólico en borde esternal izquierdo.",
+            "Hemograma con leucocitosis leve (12.400/mm³), PCR elevada (68 mg/L) y troponina I ultrasensible dentro de rangos normales.",
+            "ECG de 12 derivaciones muestra supradesnivel del segmento ST cóncavo hacia arriba de forma difusa (en casi todas las derivaciones excepto aVR y V1) con infradesnivel del segmento PR."
+          ],
+          options: ["Infarto agudo al miocardio con supradesnivel del ST", "Pericarditis aguda", "Tromboembolismo pulmonar", "Disección aórtica aguda"],
+          correct: 1,
+          explanation: "La pericarditis aguda se presenta típicamente en adultos jóvenes tras un pródromo viral, con dolor pleurítico que alivia al inclinarse hacia adelante, roce pericárdico, elevación de marcadores inflamatorios sin necrosis miocárdica significativa y supradesnivel difuso cóncavo del ST con descenso del PR en el ECG."
+        },
+        {
+          specialty: "Medicina Respiratoria",
+          motivo: "Mujer de 68 años acude a servicio de urgencias por fiebre alta, tos y dificultad respiratoria progresiva de 3 días de evolución.",
+          clues: [
+            "Antecedente de hipertensión arterial en tratamiento con losartán; no fuma y no ha tenido hospitalizaciones recientes.",
+            "Fiebre de 39,0 °C con calofríos intensos, tos productiva con expectoración herrumbrosa y dolor en puntada de costado derecho.",
+            "Taquipnea de 26 rpm, saturación de O2 90% ambiental; en base pulmonar derecha se auscultan crepitaciones, soplo tubario y aumento de las vibraciones vocales.",
+            "Leucocitosis de 17.800/mm³ con desviación a izquierda y proteína C reactiva de 185 mg/L.",
+            "Radiografía de tórax PA y lateral evidencia condensación lobar homogénea en el lóbulo inferior derecho con broncograma aéreo."
+          ],
+          options: ["Crisis asmática severa", "Bronquitis aguda viral", "Neumonía adquirida en la comunidad", "Derrame pleural paraneumónico aislado"],
+          correct: 2,
+          explanation: "El cuadro febril agudo con expectoración herrumbrosa, dolor pleurítico, síndrome de condensación pulmonar al examen físico, leucocitosis con PCR elevada y condensación lobar con broncograma aéreo en la radiografía de tórax es clásico de neumonía adquirida en la comunidad (típica neumocócica)."
+        },
+        {
+          specialty: "Gastroenterología",
+          motivo: "Mujer de 52 años consulta por dolor abdominal epigástrico intenso de inicio súbito hace 6 horas, acompañado de vómitos.",
+          clues: [
+            "Antecedente de colelitiasis sintomática diagnosticada por ecografía hace 1 año, en lista de espera quirúrgica; niega consumo de alcohol.",
+            "Dolor epigástrico severo, constante, irradiado en faja hacia el dorso, asociado a náuseas y vómitos alimentarios que no alivian el dolor.",
+            "Paciente inquieta, PA 105/65 mmHg, FC 110 lpm, afebril; abdomen blando pero muy sensible a la palpación en epigastrio, con ruidos hidroaéreos disminuidos.",
+            "Lipasa sérica de 1.450 U/L (más de 3 veces el límite superior normal), amilasa de 980 U/L y elevación leve de transaminasas.",
+            "Ecografía abdominal muestra vesícula biliar con múltiples cálculos en su interior, vía biliar de calibre normal y páncreas aumentado de tamaño con edema peripancreático."
+          ],
+          options: ["Pancreatitis aguda biliar", "Colecistitis aguda litiásica", "Úlcera péptica perforada", "Cólico biliar simple"],
+          correct: 0,
+          explanation: "El diagnóstico de pancreatitis aguda se confirma con al menos dos de tres criterios: dolor abdominal característico (epigástrico irradiado al dorso), elevación de lipasa/amilasa mayor a 3 veces el límite superior normal, y hallazgos imagenológicos compatibles. La presencia de colelitiasis orienta a etiología biliar."
+        },
+        {
+          specialty: "Neurología",
+          motivo: "Hombre de 48 años es traído a urgencias por cefalea de inicio súbito e intensidad máxima mientras realizaba esfuerzo físico.",
+          clues: [
+            "Antecedente de tabaquismo activo e hipertensión arterial mal controlada; sin historia previa de migrañas.",
+            "Cefalea holocraneana descrita como 'el peor dolor de cabeza de su vida', instaurada en segundos, acompañada de náuseas, vómitos y fotofobia.",
+            "PA 175/100 mmHg, vigil pero algo somnoliento (Glasgow 14), sin déficit motor focal, pero con marcada rigidez de nuca y signo de Kernig positivo.",
+            "Hemograma, perfil bioquímico y pruebas de coagulación dentro de límites normales.",
+            "Tomografía computarizada de cerebro sin contraste muestra hiperdensidad difusa ocupando las cisternas de la base y los surcos de la convexidad."
+          ],
+          options: ["Meningitis bacteriana aguda", "Migraña con aura", "Hemorragia intraparenquimatosa hipertensiva", "Hemorragia subaracnoidea"],
+          correct: 3,
+          explanation: "La cefalea en trueno ('el peor dolor de cabeza de su vida') de inicio súbito, asociada a signos meníngeos sin focalidad motora y la presencia de sangre (hiperdensidad) en las cisternas de la base en la TC sin contraste confirman una hemorragia subaracnoidea."
+        },
+        {
+          specialty: "Nefrología y Urología",
+          motivo: "Hombre de 40 años consulta por edema progresivo de extremidades inferiores y aumento de peso en las últimas 3 semanas.",
+          clues: [
+            "Sin antecedentes de diabetes mellitus, hipertensión arterial ni consumo de fármacos nefrotóxicos.",
+            "Edema blando bilateral de piernas que ha progresado hasta comprometer escroto y región periorbitaria matinal, además de orina espumosa.",
+            "PA 125/80 mmHg, peso aumentado en 7 kg respecto a su basal; edema con fóvea +++ hasta muslos y matidez desplazable en flancos abdominales.",
+            "Albúmina sérica de 2,1 g/dL, colesterol total de 340 mg/dL, creatinina plasmática de 0,9 mg/dL y proteinuria de 24 horas de 5,8 g/día.",
+            "Examen de orina completa sin hematuria ni cilindros hemáticos, con abundantes cuerpos ovales grasos; ecografía renal muestra riñones de tamaño y ecoestructura normales."
+          ],
+          options: ["Insuficiencia cardíaca descompensada", "Síndrome nefrótico", "Síndrome nefrítico agudo", "Enfermedad renal crónica terminal"],
+          correct: 1,
+          explanation: "El síndrome nefrótico se define por proteinuria en rango nefrótico (>3,5 g/24 h), hipoalbuminemia (<3,0 g/dL), edema generalizado e hiperlipidemia, en ausencia de sedimento urinario inflamatorio activo (sin hematuria dismórfica)."
+        }
+      ];
+
+      let currentIndex = 0;
+      let score = 0;
+      let unlockedCount = 1; // 1..5
+      let revealedCount = 0; // 0..5
+      let answered = false;
+      let timeLeft = 60;
+      let timerId = null;
+
+      const timerDisplay = document.getElementById("timerDisplay");
+      const scoreDisplay = document.getElementById("scoreDisplay");
+      const caseCounter = document.getElementById("caseCounter");
+      const specialtyTag = document.getElementById("specialtyTag");
+      const motivoText = document.getElementById("motivoText");
+      const cluesList = document.getElementById("cluesList");
+      const optionsGrid = document.getElementById("optionsGrid");
+      const feedbackBox = document.getElementById("feedbackBox");
+      const feedbackTitle = document.getElementById("feedbackTitle");
+      const feedbackText = document.getElementById("feedbackText");
+      const nextBtn = document.getElementById("nextBtn");
+
+      function formatTime(sec) {
+        const s = Math.max(0, sec);
+        return `00:${String(s).padStart(2, "0")}`;
+      }
+
+      function startTimer() {
+        clearInterval(timerId);
+        timeLeft = 60;
+        timerDisplay.textContent = formatTime(timeLeft);
+        timerDisplay.classList.remove("urgent");
+
+        timerId = setInterval(() => {
+          if (answered) return;
+          timeLeft--;
+          timerDisplay.textContent = formatTime(timeLeft);
+          if (timeLeft <= 10) {
+            timerDisplay.classList.add("urgent");
+          }
+          if (timeLeft <= 0) {
+            clearInterval(timerId);
+            handleTimeout();
+          }
+        }, 1000);
+      }
+
+      function handleTimeout() {
+        answered = true;
+        const c = CASES[currentIndex];
+        // Reveal all clues on timeout
+        revealedCount = 5;
+        unlockedCount = 5;
+        renderClues();
+        disableOptions(c.correct, -1);
+        feedbackBox.className = "feedback-box show timeout";
+        feedbackTitle.textContent = "⏱️ ¡Se acabó el minuto!";
+        feedbackText.textContent = `Diagnóstico correcto: ${c.options[c.correct]}. ${c.explanation}`;
+      }
+
+      function renderClues() {
+        const c = CASES[currentIndex];
+        cluesList.innerHTML = "";
+
+        CLUE_LABELS.forEach((label, idx) => {
+          const clueNum = idx + 1;
+          const isRevealed = clueNum <= revealedCount;
+          const isUnlocked = clueNum <= unlockedCount;
+
+          const item = document.createElement("div");
+          item.className = "clue-item " + (isRevealed ? "revealed" : isUnlocked ? "unlocked" : "locked");
+
+          const btn = document.createElement("button");
+          btn.className = "clue-btn";
+          btn.disabled = !isUnlocked || isRevealed || answered;
+
+          const statusText = isRevealed
+            ? "✓ Desbloqueada"
+            : isUnlocked
+            ? "Clic para revelar"
+            : `🔒 Desbloquea Pista ${clueNum - 1} primero`;
+
+          btn.innerHTML = `
+            <span class="clue-btn-left">
+              <span class="clue-num">Pista ${clueNum}</span>
+              <span class="clue-type">${label}</span>
+            </span>
+            <span class="clue-status">${statusText}</span>
+          `;
+
+          btn.addEventListener("click", () => {
+            if (answered || isRevealed || !isUnlocked) return;
+            revealedCount = Math.max(revealedCount, clueNum);
+            if (unlockedCount < 5 && clueNum === unlockedCount) {
+              unlockedCount = clueNum + 1;
+            }
+            renderClues();
+          });
+
+          item.appendChild(btn);
+
+          if (isRevealed) {
+            const body = document.createElement("div");
+            body.className = "clue-body";
+            body.textContent = c.clues[idx];
+            item.appendChild(body);
+          }
+
+          cluesList.appendChild(item);
+        });
+      }
+
+      function disableOptions(correctIdx, selectedIdx) {
+        const buttons = optionsGrid.querySelectorAll(".option-btn");
+        buttons.forEach((btn, idx) => {
+          btn.disabled = true;
+          if (idx === correctIdx) {
+            btn.classList.add("correct");
+          } else if (idx === selectedIdx) {
+            btn.classList.add("wrong");
+          }
+        });
+      }
+
+      function renderOptions() {
+        const c = CASES[currentIndex];
+        optionsGrid.innerHTML = "";
+
+        c.options.forEach((opt, idx) => {
+          const btn = document.createElement("button");
+          btn.className = "option-btn";
+          btn.textContent = opt;
+          btn.addEventListener("click", () => {
+            if (answered) return;
+            answered = true;
+            clearInterval(timerId);
+
+            const isCorrect = idx === c.correct;
+            const cluesUsed = Math.max(1, revealedCount);
+            const earned = isCorrect ? Math.max(1, 6 - cluesUsed) : 0;
+
+            if (isCorrect) {
+              score += earned;
+              scoreDisplay.textContent = score;
+            }
+
+            disableOptions(c.correct, idx);
+            feedbackBox.className = "feedback-box show " + (isCorrect ? "success" : "error");
+            feedbackTitle.textContent = isCorrect
+              ? `✅ ¡Correcto! (+${earned} pts)`
+              : `❌ Incorrecto — Era: ${c.options[c.correct]}`;
+            feedbackText.textContent = c.explanation;
+          });
+          optionsGrid.appendChild(btn);
+        });
+      }
+
+      function loadCase(index) {
+        currentIndex = index % CASES.length;
+        const c = CASES[currentIndex];
+        unlockedCount = 1;
+        revealedCount = 0;
+        answered = false;
+
+        caseCounter.textContent = `${currentIndex + 1} / ${CASES.length}`;
+        specialtyTag.textContent = c.specialty;
+        motivoText.textContent = c.motivo;
+        feedbackBox.className = "feedback-box";
+
+        renderClues();
+        renderOptions();
+        startTimer();
+      }
+
+      nextBtn.addEventListener("click", () => {
+        loadCase(currentIndex + 1);
+      });
+
+      loadCase(0);
+    </script>
+  </body>
+</html>
