@@ -21808,7 +21808,9 @@ Tu trabajo es ser CRÍTICO y HONESTO para proteger al estudiante de alucinacione
                                             const g = u.grant;
                                             const active = g && g.expiresAt && g.expiresAt > Date.now();
                                             const daysLeft = active ? Math.max(1, Math.ceil((g.expiresAt - Date.now()) / (1000 * 60 * 60 * 24))) : 0;
-                                            const currentPlan = active ? `${g.planLabel || g.planId} (${daysLeft}d)` : 'Sin plan / Prueba';
+                                            const expDateStr = g && g.expiresAt ? new Date(g.expiresAt).toLocaleDateString('es-CL') : '';
+                                            const currentPlan = active ? `${g.planLabel || g.planId}` : (g && g.expiresAt ? 'Plan vencido' : 'Sin plan / Prueba');
+                                            const daysBadge = active ? `⏳ Quedan ${daysLeft} ${daysLeft === 1 ? 'día' : 'días'}` : (g && g.expiresAt ? 'Vencido' : 'Sin acceso');
                                             return `
                                                 <div class="p-3 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col gap-2">
                                                     <div class="flex items-center justify-between gap-2">
@@ -21816,7 +21818,10 @@ Tu trabajo es ser CRÍTICO y HONESTO para proteger al estudiante de alucinacione
                                                             <div class="text-xs font-black text-slate-900 truncate">${escapeHTML(u.name || u.email)}</div>
                                                             <div class="text-[11px] text-slate-500 truncate">${escapeHTML(u.email)}</div>
                                                         </div>
-                                                        <span class="px-2 py-0.5 rounded-lg text-[10px] font-black whitespace-nowrap ${active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">${escapeHTML(currentPlan)}</span>
+                                                        <div class="flex flex-col items-end gap-0.5 flex-shrink-0">
+                                                            <span class="px-2 py-0.5 rounded-lg text-[10px] font-black whitespace-nowrap ${active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">${escapeHTML(currentPlan)} · ${daysBadge}</span>
+                                                            ${expDateStr ? `<span class="text-[10px] text-slate-400 font-semibold">Vence: ${expDateStr}</span>` : ''}
+                                                        </div>
                                                     </div>
                                                     <div class="flex items-center gap-1.5 flex-wrap">
                                                         <select id="admin-user-plan-${idx}" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-bold">
