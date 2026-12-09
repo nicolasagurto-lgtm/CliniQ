@@ -147,30 +147,34 @@
 
             window.cliniqListRegisteredUsers = async () => {
                 try {
-                    const [usersSnap, grantsSnap] = await Promise.all([
+                    const [usersRes, grantsRes] = await Promise.allSettled([
                         getDocs(collection(db, "users")),
                         getDocs(collection(db, "grants"))
                     ]);
                     const grantsByEmail = {};
-                    grantsSnap.forEach(d => {
-                        const id = d.id;
-                        if (id && !id.startsWith("_") && id.includes("@")) {
-                            grantsByEmail[id.toLowerCase()] = d.data();
-                        }
-                    });
+                    if (grantsRes.status === "fulfilled") {
+                        grantsRes.value.forEach(d => {
+                            const id = d.id;
+                            if (id && !id.startsWith("_") && id.includes("@")) {
+                                grantsByEmail[id.toLowerCase()] = d.data();
+                            }
+                        });
+                    }
                     const usersMap = {};
-                    usersSnap.forEach(d => {
-                        const data = d.data() || {};
-                        const email = String(data.email || "").trim().toLowerCase();
-                        if (!email) return;
-                        usersMap[email] = {
-                            uid: d.id,
-                            email,
-                            name: data.name || data.displayName || email.split("@")[0],
-                            updatedAt: data.updatedAt || 0,
-                            grant: grantsByEmail[email] || null
-                        };
-                    });
+                    if (usersRes.status === "fulfilled") {
+                        usersRes.value.forEach(d => {
+                            const data = d.data() || {};
+                            const email = String(data.email || "").trim().toLowerCase();
+                            if (!email) return;
+                            usersMap[email] = {
+                                uid: d.id,
+                                email,
+                                name: data.name || data.displayName || email.split("@")[0],
+                                updatedAt: data.updatedAt || 0,
+                                grant: grantsByEmail[email] || null
+                            };
+                        });
+                    }
                     Object.keys(grantsByEmail).forEach(email => {
                         if (!usersMap[email]) {
                             usersMap[email] = {
@@ -182,6 +186,9 @@
                             };
                         }
                     });
+                    if (usersRes.status === "rejected" && grantsRes.status === "rejected") {
+                        return { error: "Permisos insuficientes en Firestore para leer users y grants." };
+                    }
                     const list = Object.values(usersMap).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
                     return { ok: true, users: list };
                 } catch (err) {
